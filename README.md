@@ -9,6 +9,7 @@ With `dits-portable`, you can design your own custom multirotor aircraft model, 
 ## Quick Overview: Dependencies & `PX4-Autopilot`
 
 - **Repository:** `https://github.com/ahalder-ncsu/dits-portable`
+- **Python requirement:** **Python 3.10 or newer** (**Python 3.11 recommended**). **Python 3.8 and 3.9 are not supported** (syntax and `numpy`/`scipy` dependencies require 3.10+). Check with `python3 --version` before creating `.venv`.
 - **What `dits-portable` ships:** All DITS UI/backend code, Python physics & optimizer, host C++ controller sources (`dits/resources/cpp_native` + `dits/resources/dits`), Pixhawk drivers (`ennoid_bms`), uORB `.msg` definitions, and FMU board configs (`dits/resources/px4_extras`).
 - **What `pip install -r requirements.txt` installs:** Every Python runtime and **PX4-Autopilot `v1.18.0`** build module required for **both** SITL (`px4_sitl_default`) and Pixhawk 6X PIL/FMU (`px4_fmu-v6x_pil`, `px4_fmu-v6x_pilmotors`) firmware builds:
   - Runtime: `numpy`, `scipy`, `websockets`, `pyserial`, `pymavlink`, `pyulog`, `pywebview`
@@ -29,13 +30,23 @@ With `dits-portable`, you can design your own custom multirotor aircraft model, 
 
 Because building PX4-Autopilot `v1.18.0` SITL and Pixhawk `.px4` firmware for your custom aircraft design requires a POSIX toolchain (`ninja`/`make`, `g++`, `arm-none-eabi-gcc`, NuttX), Windows users run DITS inside **WSL2 (Ubuntu)** and view the UI in any Windows browser at `http://127.0.0.1:8770/`.
 
-1. **Install WSL2 with Ubuntu (Windows PowerShell as Administrator):**
+1. **Install WSL2 with Ubuntu 22.04+ (Windows PowerShell as Administrator):**
    ```powershell
    wsl --install -d Ubuntu
    ```
-   Reboot if prompted, open the **Ubuntu** app from the Start Menu, and create your Linux username/password.
+   Reboot if prompted, open the **Ubuntu** app from the Start Menu, and create your Linux username/password. *(Ubuntu 22.04/24.04 includes Python 3.10/3.12 out of the box; if you already have Ubuntu 20.04 with Python 3.8, see the Python upgrade step below.)*
 
-2. **Inside WSL2 Ubuntu, install system, C++, ARM GCC, and PX4 build dependencies:**
+2. **Check Python version (`>= 3.10` required) and install system, C++, ARM GCC, and PX4 build dependencies inside WSL2 Ubuntu:**
+   ```bash
+   python3 --version   # Must be 3.10+ (e.g. 3.10.x, 3.11.x, 3.12.x); NOT 3.8 or 3.9!
+   ```
+   If `python3 --version` is **3.8 or 3.9**, install Python 3.11 first:
+   ```bash
+   sudo apt update && sudo apt install -y software-properties-common
+   sudo add-apt-repository -y ppa:deadsnakes/ppa
+   sudo apt update && sudo apt install -y python3.11 python3.11-venv python3.11-dev
+   ```
+   Then install the system, C++, ARM GCC, and PX4 build dependencies:
    ```bash
    sudo apt update && sudo apt install -y \
      git cmake ninja-build make gcc g++ python3 python3-venv python3-pip python3-dev \
@@ -59,11 +70,14 @@ Because building PX4-Autopilot `v1.18.0` SITL and Pixhawk `.px4` firmware for yo
    ```
    *(If you downloaded the ZIP from GitHub on Windows instead of `git clone`, extract it and copy it into `~/dits-portable`, e.g. `cp -r /mnt/c/Users/<You>/Downloads/dits-portable-master ~/dits-portable`.)*
 
-4. **Create `.venv`, install all Python dependencies + `pytest`, and run `setup`:**
+4. **Create `.venv` (with Python `>= 3.10`), install all Python dependencies + `pytest`, and run `setup`:**
    ```bash
    cd ~/dits-portable
+   # If you installed python3.11 above (or have an old Python 3.8 .venv), remove any old .venv and use python3.11:
+   # rm -rf .venv && python3.11 -m venv .venv
    python3 -m venv .venv
    source .venv/bin/activate
+   python --version    # Verify Python 3.10+ inside .venv
    python -m pip install --upgrade pip
    pip install -r requirements.txt pytest
 
@@ -89,7 +103,12 @@ Because building PX4-Autopilot `v1.18.0` SITL and Pixhawk `.px4` firmware for yo
 
 ## 2. Linux (Ubuntu / Debian) Setup
 
-1. **Install system, C++, ARM GCC, PX4, and optional WebView packages:**
+1. **Check Python version (`>= 3.10` required) and install system, C++, ARM GCC, PX4, and optional WebView packages:**
+   ```bash
+   python3 --version   # Must be 3.10+ (NOT 3.8 or 3.9). If < 3.10 on Ubuntu 20.04:
+   # sudo apt update && sudo apt install -y software-properties-common && sudo add-apt-repository -y ppa:deadsnakes/ppa
+   # sudo apt update && sudo apt install -y python3.11 python3.11-venv python3.11-dev
+   ```
    ```bash
    sudo apt update && sudo apt install -y \
      git cmake ninja-build build-essential python3 python3-venv python3-pip python3-dev \
@@ -115,8 +134,9 @@ Because building PX4-Autopilot `v1.18.0` SITL and Pixhawk `.px4` firmware for yo
    ```bash
    git clone https://github.com/ahalder-ncsu/dits-portable.git
    cd dits-portable
-   python3 -m venv .venv
+   python3 -m venv .venv   # Or: python3.11 -m venv .venv if system python3 is < 3.10
    source .venv/bin/activate
+   python --version        # Verify Python 3.10+ inside .venv
    python -m pip install --upgrade pip
    pip install -r requirements.txt pytest
 
@@ -146,12 +166,14 @@ Because building PX4-Autopilot `v1.18.0` SITL and Pixhawk `.px4` firmware for yo
    arm-none-eabi-g++ -print-file-name=nano.specs
    ```
 
-2. **Clone `dits-portable`, create `.venv`, install dependencies, and run `setup`:**
+2. **Clone `dits-portable`, create `.venv` (Python `3.11`), install dependencies, and run `setup`:**
+   *(macOS system `/usr/bin/python3` is often 3.9, so always use Homebrew `python3.11`.)*
    ```bash
    git clone https://github.com/ahalder-ncsu/dits-portable.git
    cd dits-portable
-   /opt/homebrew/bin/python3.11 -m venv .venv
+   /opt/homebrew/bin/python3.11 -m venv .venv   # On Intel Macs: /usr/local/bin/python3.11 -m venv .venv
    source .venv/bin/activate
+   python --version                             # Verify Python 3.11.x
    python -m pip install --upgrade pip
    pip install -r requirements.txt pytest
 

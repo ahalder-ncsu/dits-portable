@@ -535,3 +535,25 @@ def test_requirements_include_all_px4_build_modules() -> None:
     ):
         assert pkg in req_text, f"{pkg} missing from requirements.txt"
         assert pkg in pyproject_text, f"{pkg} missing from pyproject.toml"
+
+
+def test_main_enforces_python_310_minimum_before_app_import() -> None:
+    import importlib
+    import sys
+    import pytest
+
+    class _FakeVersion(tuple):
+        major = 3
+        minor = 8
+        micro = 10
+
+    main_path = Path(__file__).resolve().parent.parent / "dits" / "__main__.py"
+    src = main_path.read_text(encoding="utf-8")
+    assert src.index("MIN_PYTHON = (3, 10)") < src.index("from dits.app import")
+    with (
+        patch.object(sys, "version_info", _FakeVersion((3, 8, 10, "final", 0))),
+        pytest.raises(SystemExit) as exc_info,
+    ):
+        import dits.__main__ as dits_main
+        importlib.reload(dits_main)
+    assert exc_info.value.code == 1

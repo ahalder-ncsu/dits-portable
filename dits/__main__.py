@@ -1,5 +1,23 @@
 """CLI entrypoint (`python -m dits`)."""
 
+import sys
+
+MIN_PYTHON = (3, 10)
+if sys.version_info < MIN_PYTHON:
+    sys.stderr.write(
+        "Error: DITS requires Python {0}.{1}+ (Python 3.11 recommended), "
+        "but found Python {2}.{3}.{4}.\n"
+        "Please install Python 3.11 and recreate your .venv "
+        "(see README for Ubuntu/WSL2/macOS upgrade steps).\n".format(
+            MIN_PYTHON[0],
+            MIN_PYTHON[1],
+            sys.version_info.major,
+            sys.version_info.minor,
+            sys.version_info.micro,
+        )
+    )
+    sys.exit(1)
+
 import argparse
 from pathlib import Path
 
