@@ -216,7 +216,8 @@
     <!-- STAGE 3 -->
     <section class="step-pane" id="pane-3">
       <h2>3 · C++ / PX4 SITL Parity &amp; Replay</h2>
-      <p class="note">Verifies bit-exact C++ parity &amp; command-following across all 14 benchmark tests (M1–M14) on this computer and replays any mission in 3D with Python Ghost overlaid on C++ Solid. (Pixhawk 6X <code>.px4</code> firmware is built in Stage 4A.)</p>
+      <p class="note">Verifies bit-exact C++ parity &amp; command-following across all 14 benchmark tests (M1–M14) using the host C++ library (<code>ae352_native</code>) and replays any mission in 3D with Python Ghost overlaid on C++ Solid. (Optional PX4 SITL firmware builds <code>px4_sitl_default</code>; Pixhawk 6X <code>.px4</code> firmware is built in Stage 4A.)</p>
+      <div id="s3-env-status" class="note">Checking PX4 SITL build toolchain...</div>
       <div class="row">
         <button id="s3-make-sitl" class="btn-sec">Make SITL Firmware</button>
         <button id="s3-run" class="btn-pri">Run Full 14-Mission Parity Gate</button>

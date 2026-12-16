@@ -44,8 +44,9 @@ from .hardware.px4_builder import (
     SITL_TARGET,
     build_px4_target,
     check_build_environment,
-    ensure_px4_autopilot,
+    ensure_px4_autopilot_with_status,
     find_px4_autopilot,
+    is_windows_drvfs_path,
 )
 from .hardware.runtime_profile import encode_runtime_profile
 from .hardware.safety_supervisor import SafetyError, SafetySupervisor
@@ -112,13 +113,13 @@ def _is_writable_space_free_dir(path: Path) -> bool:
 
 
 def _resolve_px4_build_root(digital_twin_root: Path, store_root: Path | None) -> Path:
-    """Choose a writable, space-free PX4 build root (avoids macOS .app bundle spaces/read-only issues)."""
+    """Choose a writable, space-free, POSIX-native PX4 build root."""
     candidates: list[Path] = []
     if store_root is not None:
         candidates.append(store_root / "px4_build")
     candidates.append(digital_twin_root / "px4_build")
     for cand in candidates:
-        if _is_writable_space_free_dir(cand):
+        if not is_windows_drvfs_path(cand) and _is_writable_space_free_dir(cand):
             return cand
     fallback = Path.home() / ".cache" / "dits" / "px4_build"
     fallback.mkdir(parents=True, exist_ok=True)
@@ -474,7 +475,21 @@ class DesktopBackendHub:
                     search_roots=list(self.digital_twin_root.parents),
                 )
                 if px4_dir is None and not dry_run and not body.get("px4_dir"):
-                    px4_dir = ensure_px4_autopilot(search_roots=list(self.digital_twin_root.parents))
+                    env_pre = check_build_environment(None, target=target)
+                    if env_pre.get("missing") == ["PX4-Autopilot"]:
+                        px4_dir, clone_err = ensure_px4_autopilot_with_status(search_roots=list(self.digital_twin_root.parents))
+                        if px4_dir is None and clone_err:
+                            return 400, {
+                                "ok": False,
+                                "target": target,
+                                "artifact_path": "",
+                                "build_sha": "",
+                                "build_stage": "PX4-Autopilot clone",
+                                "error": clone_err,
+                                "error_report": f"DITS PX4 firmware build failed\nTarget: {target}\nStage: PX4-Autopilot clone\n{clone_err}",
+                                "env": env_pre,
+                                "px4_artifacts": discover_px4_artifacts(self.digital_twin_root, self.store.root),
+                            }
                 build_root = _resolve_px4_build_root(self.digital_twin_root, self.store.root)
                 result = build_px4_target(
                     px4_dir,

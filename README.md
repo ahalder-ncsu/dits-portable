@@ -1,83 +1,89 @@
 # DITS · Portable Distribution
 
-Self-sufficient cross-platform distribution of **DITS (Digital Twin Simulator)** for **Windows (Native + WSL2)**, **Linux**, and **macOS**.
-Copy this entire `dits-portable` folder to any machine, install the prerequisites below once, and run `python -m dits` directly from inside `dits-portable/` (no monorepo checkout required).
+Self-sufficient cross-platform distribution of **DITS (Digital Twin Simulator)** for **Windows (WSL2 Ubuntu)**, **Linux (Ubuntu/Debian)**, and **macOS**.
+
+With `dits-portable`, you can design your own custom multirotor aircraft model, optimize its controller, build custom **PX4 SITL** (`px4_sitl_default`) and **Pixhawk 6X PIL** (`px4_fmu-v6x_pil` / `px4_fmu-v6x_pilmotors`) firmware with your aircraft + controller baked in, and run full hardware-in-the-loop (PIL) simulation and QGC flight validation.
 
 ---
 
-## 1. Windows Setup (Native + WSL2 for PX4 Firmware)
+## Quick Overview: Dependencies & `PX4-Autopilot`
 
-DITS runs **natively on Windows** for all simulation stages (1A/1B, 2A/2B), Stage 3 native C++ parity (with CMake + C++ compiler), Stage 4A/4B Pixhawk PIL over `COM*` serial ports, USB-C `.ulg` log downloads, and Stage 5 QGC MAVLink tandem flight.
+- **Repository:** `https://github.com/ahalder-ncsu/dits-portable`
+- **What `dits-portable` ships:** All DITS UI/backend code, Python physics & optimizer, host C++ controller sources (`dits/resources/cpp_native` + `dits/resources/dits`), Pixhawk drivers (`ennoid_bms`), uORB `.msg` definitions, and FMU board configs (`dits/resources/px4_extras`).
+- **What `pip install -r requirements.txt` installs:** Every Python runtime and **PX4-Autopilot `v1.18.0`** build module required for **both** SITL (`px4_sitl_default`) and Pixhawk 6X PIL/FMU (`px4_fmu-v6x_pil`, `px4_fmu-v6x_pilmotors`) firmware builds:
+  - Runtime: `numpy`, `scipy`, `websockets`, `pyserial`, `pymavlink`, `pyulog`, `pywebview`
+  - PX4 `v1.18.0` build & codegen: `setuptools>=61,<81`, `kconfiglib`, `empy>=3.3,<4`, `pyros-genmsg`, `jinja2>=2.8`, `jsonschema`, `pyyaml`, `packaging`, `future`, `toml>=0.9`, `nunavut>=1.1.0`, `cerberus`, `lxml`, `lark`, `pycryptodome`, `pyelftools`, `pygments`, `psutil`, `requests`, `argcomplete`
+- **How you get `PX4-Autopilot` (`v1.18.0`):** Because upstream `PX4-Autopilot` + its submodules (NuttX, MAVLink, CycloneDDS, uXRCE-DDS, etc.) is ~1.5+ GB, it is **not** bundled inside `dits-portable`.
+  1. **Automatic (Recommended — runs during `python -m dits setup`):** Requires `git` and internet access. DITS clones `PX4-Autopilot` `v1.18.0` with all submodules into `~/.cache/dits/PX4-Autopilot` and builds out-of-tree into `~/.cache/dits/px4_build` without modifying upstream PX4.
+  2. **Manual / existing / offline checkout:**
+     ```bash
+     git clone --branch v1.18.0 --depth 1 --recurse-submodules --shallow-submodules \
+       https://github.com/PX4/PX4-Autopilot.git ~/PX4-Autopilot
+     ```
+     DITS automatically detects `~/PX4-Autopilot`, `~/.cache/dits/PX4-Autopilot`, a sibling `../PX4-Autopilot`, or any path set via `export DITS_PX4_AUTOPILOT_DIR=/path/to/PX4-Autopilot`.
+     *(If you previously cloned `PX4-Autopilot` without submodules, run `git -C /path/to/PX4-Autopilot submodule update --init --recursive`.)*
 
-Because PX4-Autopilot `v1.18.0` (NuttX + SITL) requires a POSIX build environment, **WSL2 (Ubuntu)** is used on Windows when you want to build PX4 SITL or `.px4` FMU firmware.
+---
 
-### A. Native Windows (PowerShell)
+## 1. Windows Setup (WSL2 Ubuntu — Required for SITL & PIL Firmware Builds)
 
-1. **Install Python 3.11, Git, CMake, and C++ Build Tools:**
-   ```powershell
-   winget install Python.Python.3.11
-   winget install Git.Git
-   winget install Kitware.CMake
-   # Required for Stage 3 native C++ library (ae352_native.dll):
-   winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
-   # Windows 10 only (already included on Windows 11) for native pywebview window:
-   winget install Microsoft.EdgeWebView2Runtime
-   ```
-   *(Restart PowerShell after installing so `python`, `git`, and `cmake` are on `PATH`.)*
+Because building PX4-Autopilot `v1.18.0` SITL and Pixhawk `.px4` firmware for your custom aircraft design requires a POSIX toolchain (`ninja`/`make`, `g++`, `arm-none-eabi-gcc`, NuttX), Windows users run DITS inside **WSL2 (Ubuntu)** and view the UI in any Windows browser at `http://127.0.0.1:8770/`.
 
-2. **Create `.venv`, install Python dependencies, and launch DITS:**
-   ```powershell
-   cd path\to\dits-portable
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   python -m pip install --upgrade pip
-   pip install -r requirements.txt
-
-   # Launch DITS (native window) or headless browser mode:
-   python -m dits
-   python -m dits --headless --port 8770
-   ```
-   *(Optional: if you want to use Windows `COM*` ports from inside WSL2 instead of running DITS natively on Windows, install `pyserial` in your Windows Python too: `pip install pyserial`.)*
-
-### B. WSL2 (Ubuntu) on Windows — Full PX4 SITL & `.px4` Firmware Builds
-
-1. **Install WSL2 with Ubuntu (PowerShell as Administrator):**
+1. **Install WSL2 with Ubuntu (Windows PowerShell as Administrator):**
    ```powershell
    wsl --install -d Ubuntu
    ```
-   Reboot if prompted, open **Ubuntu**, and create your Linux username/password.
+   Reboot if prompted, open the **Ubuntu** app from the Start Menu, and create your Linux username/password.
 
 2. **Inside WSL2 Ubuntu, install system, C++, ARM GCC, and PX4 build dependencies:**
    ```bash
    sudo apt update && sudo apt install -y \
-     git cmake ninja-build make gcc g++ python3 python3-venv python3-pip \
+     git cmake ninja-build make gcc g++ python3 python3-venv python3-pip python3-dev \
      gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
      genromfs flex bison gperf libncurses-dev xxd zip unzip curl \
-     pkg-config libtool automake autoconf ccache xz-utils
+     pkg-config libtool automake autoconf ccache xz-utils \
+     file bzip2 bc rsync libxml2-dev libxslt1-dev libxml2-utils xsltproc \
+     libssl-dev libffi-dev
 
    # Verify GNU Arm newlib specs are present (required by PX4 NuttX):
    arm-none-eabi-g++ -print-file-name=nosys.specs
    arm-none-eabi-g++ -print-file-name=nano.specs
    ```
 
-3. **Inside WSL2 Ubuntu, set up Python & DITS:**
+3. **Download `dits-portable` inside your WSL2 Linux home directory (`~/dits-portable`):**
+   > **Important:** Clone (or copy) `dits-portable` directly inside `~/dits-portable` on the WSL2 Linux filesystem — **do not** run from `/mnt/c/...` (Windows NTFS mounts break Linux symlinks, git line endings / SHA-256 checks, and CMake/Ninja builds).
    ```bash
-   cd /mnt/c/path/to/dits-portable   # or copy dits-portable into ~/dits-portable for faster builds
-   python3 -m venv .venv-wsl
-   source .venv-wsl/bin/activate
-   python -m pip install --upgrade pip
-   pip install -r requirements.txt
+   cd ~
+   git clone https://github.com/ahalder-ncsu/dits-portable.git
+   cd ~/dits-portable
+   ```
+   *(If you downloaded the ZIP from GitHub on Windows instead of `git clone`, extract it and copy it into `~/dits-portable`, e.g. `cp -r /mnt/c/Users/<You>/Downloads/dits-portable-master ~/dits-portable`.)*
 
-   # Build host ae352_native library and clone PX4-Autopilot v1.18.0 (~/.cache/dits/PX4-Autopilot):
+4. **Create `.venv`, install all Python dependencies + `pytest`, and run `setup`:**
+   ```bash
+   cd ~/dits-portable
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --upgrade pip
+   pip install -r requirements.txt pytest
+
+   # Builds host libae352_native.so, clones PX4-Autopilot v1.18.0 + submodules
+   # into ~/.cache/dits/PX4-Autopilot, and verifies SITL + FMU toolchains:
    python -m dits setup
    ```
+   Confirm `python -m dits setup` prints `Toolchain [px4_sitl_default]: OK` and `Toolchain [px4_fmu-v6x_pil]: OK`.
 
-4. **Launch DITS from WSL2 (browser opens on Windows at `http://127.0.0.1:8770/`):**
+5. **Launch DITS from WSL2 (open `http://127.0.0.1:8770/` in Chrome/Edge on Windows):**
    ```bash
+   source ~/dits-portable/.venv/bin/activate
+   cd ~/dits-portable
    python -m dits --headless --port 8770
    ```
-   - **Windows COM ports from WSL2:** DITS automatically bridges `COM11` etc. to Windows `python.exe` (`pyserial` must be installed in Windows Python; set `AE352_WIN_PYTHON=/mnt/c/.../python.exe` if not on Windows `PATH`), **or** build `.px4` firmware in WSL2 and run `python -m dits` natively on Windows pointing to the built `.px4` file.
-   - **Optional USB passthrough to WSL2 (`usbipd-win`):** In Windows PowerShell (`winget install dorssel.usbipd-win`), use `usbipd list` and `usbipd attach --wsl --busid <BUSID>` to pass Pixhawk USB-C or FTDI adapters directly into WSL2 `/dev/ttyACM*` / `/dev/ttyUSB*`.
+
+6. **Connecting Pixhawk 6X hardware (FTDI TELEM2 & USB-C) from WSL2:**
+   - **Option 1 — Windows `COM*` port bridge (easiest for TELEM2):** Install `pyserial` once in your Windows Python (`pip install pyserial` in Windows PowerShell). DITS inside WSL2 automatically bridges `COM11` etc. to Windows `python.exe` (set `AE352_WIN_PYTHON=/mnt/c/.../python.exe` if needed).
+   - **Option 2 — Direct USB passthrough into WSL2 (`usbipd-win`):** In Windows PowerShell (`winget install dorssel.usbipd-win`), run `usbipd list` and `usbipd attach --wsl --busid <BUSID>` to pass FTDI / Pixhawk USB-C directly into WSL2 `/dev/ttyUSB*` / `/dev/ttyACM*`.
+   - **Flashing `.px4` in Windows QGroundControl:** Export the built `.px4` file in Stage 4A directly to your Windows Desktop (e.g. `/mnt/c/Users/<You>/Desktop/px4_fmu-v6x_pil.px4`) and flash it with QGroundControl on Windows.
 
 ---
 
@@ -89,7 +95,9 @@ Because PX4-Autopilot `v1.18.0` (NuttX + SITL) requires a POSIX build environmen
      git cmake ninja-build build-essential python3 python3-venv python3-pip python3-dev \
      gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi \
      genromfs flex bison gperf libncurses-dev xxd zip unzip curl \
-     pkg-config libtool automake autoconf ccache xz-utils
+     pkg-config libtool automake autoconf ccache xz-utils \
+     file bzip2 bc rsync libxml2-dev libxslt1-dev libxml2-utils xsltproc \
+     libssl-dev libffi-dev
 
    # Optional: native desktop window dependencies for pywebview (GTK/WebKit):
    sudo apt install -y python3-gi gir1.2-webkit2-4.1 libgirepository1.0-dev libcairo2-dev
@@ -103,15 +111,16 @@ Because PX4-Autopilot `v1.18.0` (NuttX + SITL) requires a POSIX build environmen
    arm-none-eabi-g++ -print-file-name=nano.specs
    ```
 
-2. **Create `.venv`, install Python dependencies, and run setup:**
+2. **Clone `dits-portable`, create `.venv`, install dependencies, and run `setup`:**
    ```bash
-   cd path/to/dits-portable
+   git clone https://github.com/ahalder-ncsu/dits-portable.git
+   cd dits-portable
    python3 -m venv .venv
    source .venv/bin/activate
    python -m pip install --upgrade pip
-   pip install -r requirements.txt
+   pip install -r requirements.txt pytest
 
-   # Prepare native C++ controller & PX4-Autopilot v1.18.0:
+   # Build native C++ controller, clone PX4-Autopilot v1.18.0 + submodules, and verify toolchains:
    python -m dits setup
    ```
 
@@ -137,15 +146,16 @@ Because PX4-Autopilot `v1.18.0` (NuttX + SITL) requires a POSIX build environmen
    arm-none-eabi-g++ -print-file-name=nano.specs
    ```
 
-2. **Create `.venv`, install Python dependencies, and run setup:**
+2. **Clone `dits-portable`, create `.venv`, install dependencies, and run `setup`:**
    ```bash
-   cd path/to/dits-portable
+   git clone https://github.com/ahalder-ncsu/dits-portable.git
+   cd dits-portable
    /opt/homebrew/bin/python3.11 -m venv .venv
    source .venv/bin/activate
    python -m pip install --upgrade pip
-   pip install -r requirements.txt
+   pip install -r requirements.txt pytest
 
-   # Prepare native C++ controller & PX4-Autopilot v1.18.0:
+   # Build native C++ controller, clone PX4-Autopilot v1.18.0 + submodules, and verify toolchains:
    python -m dits setup
    ```
 
@@ -158,10 +168,40 @@ Because PX4-Autopilot `v1.18.0` (NuttX + SITL) requires a POSIX build environmen
 
 ---
 
-## 4. PX4 Firmware Build, Flash & QGC Commands
+## 4. End-to-End Workflow: Custom Aircraft → Optimize → SITL → PIL Firmware & Simulation
 
-- **Auto-managed PX4 checkout:** `python -m dits setup` (or clicking **Make SITL Firmware** / **Make FMU Firmware** in the UI) clones `PX4-Autopilot` `v1.18.0` into `~/.cache/dits/PX4-Autopilot` and builds out-of-tree into `~/.cache/dits/px4_build` without modifying upstream PX4.
-- **Use an existing PX4 checkout:** Set `DITS_PX4_AUTOPILOT_DIR=/path/to/PX4-Autopilot` before launching `python -m dits`.
+1. **Stage 1A / 1B — Design Your Custom Aircraft & Optimize Controller:**
+   - Choose a preset or define your own multirotor (4–12 rotors, frame geometry, mass/inertia, rotor/motor KV, ESC scaling, battery model, ground-test curve fitting) in **1A · Aircraft & Env**.
+   - Inspect BEMT / hover / stability margins and click **Optimize Controller** in **1B · Curves & Opt** to synthesize controller gains for your custom aircraft.
+2. **Stage 2A / 2B — Tune & Simulate in Python:**
+   - Run the offline benchmark gate and tune runtime limits/filters in **2A**, and fly interactively (Keyboard / Joystick / Missions) in **2B**.
+3. **Stage 3 — Build Custom SITL Firmware & Verify C++ Parity:**
+   - Click **Make SITL Firmware** (`px4_sitl_default`) to compile PX4 SITL with your custom aircraft profile + optimized controller baked in.
+   - Click **Run Full 14-Mission Parity Gate** and **Replay in 3D** to verify bit-exact Python vs. C++ parity (`< 1e-10`).
+4. **Stage 4A / 4B & Stage 5 — Build Custom Pixhawk 6X `.px4` Firmware & Simulate PIL:**
+   - Select `px4_fmu-v6x_pil` (simulation-only PIL) or `px4_fmu-v6x_pilmotors` (bench motor output + TELEM1 BMS; see [PILMOTORS_README.txt](PILMOTORS_README.txt)) and click **Make FMU Firmware**. DITS compiles the `.px4` image with your custom aircraft + controller profile and auto-fills the `.px4` path and 64-hex **Build SHA-256**.
+   - Click **Export .px4 for QGC**, flash the firmware in QGroundControl, connect a 3.3 V FTDI adapter to **TELEM2**, and in QGC → Analyze Tools → MAVLink Console verify:
+     ```text
+     dits start
+     dits status
+     ```
+   - Click **Run PIL Protocol & 14-Mission Tests** or fly live/mission replay over Pixhawk 6X PIL in **Stage 4A**, inspect live uORB / USB-C `.ulg` logs in **Stage 4B**, and run QGC tandem flight in **Stage 5**.
+
+---
+
+## 5. Verify Installation (Tests)
+
+Activate `.venv` and run the full test suite from inside `dits-portable/`:
+
+```bash
+source .venv/bin/activate
+python -m pytest
+```
+
+---
+
+## 6. Advanced: Manual In-Tree PX4 Build & Git Workflow
+
 - **Optional manual in-tree PX4 install & build:**
   ```bash
   python -m dits install-px4 /path/to/PX4-Autopilot
@@ -170,43 +210,19 @@ Because PX4-Autopilot `v1.18.0` (NuttX + SITL) requires a POSIX build environmen
   make px4_fmu-v6x_pil           # Stage 4A PIL-only
   make px4_fmu-v6x_pilmotors     # Stage 4A PIL + motor outputs + TELEM1 BMS
   ```
-- **QGroundControl (QGC) MAVLink Shell commands:**
-  `dits` auto-starts on boot (`rc.board_extras`) so `DITS_*` parameters appear immediately in QGC. In QGC → Analyze Tools → MAVLink Console:
-  ```text
-  dits start
-  dits status
-  dits stop
-  ennoid_bms status
-  ```
-- **What `requirements.txt` installs:**
-  Runtime (`numpy`, `scipy`, `websockets`, `pyserial`, `pymavlink`, `pyulog`, `pywebview`) plus all PX4 v1.18.0 build dependencies (`setuptools>=61,<81`, `kconfiglib`, `empy>=3.3,<4`, `pyros-genmsg`, `jinja2`, `jsonschema`, `pyyaml`, `packaging`, `future`, `toml`, `nunavut`).
-
----
-
-## 5. Verify Installation
-
-```bash
-pip install pytest
-python -m pytest
-```
-
----
-
-## 6. Git Workflow: Dev Branches & Updating from Master
-
-- **Start your own dev branch (keeps `master` clean):**
+- **QGC MAVLink Shell commands:** `dits start`, `dits status`, `dits stop`, `ennoid_bms status`.
+- **Git dev branch workflow:**
   ```bash
   git checkout master
   git pull origin master
   git checkout -b dev-yourname
   ```
-- **Pull latest `master` updates into your dev branch:**
+  Update from `master`:
   ```bash
   git fetch origin
   git merge origin/master      # or: git rebase origin/master
   ```
-- **Push your dev branch to GitHub (or merge back into `master` if maintainer):**
+  Push your branch:
   ```bash
   git push -u origin dev-yourname
   ```
-

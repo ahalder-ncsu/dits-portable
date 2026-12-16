@@ -99,8 +99,11 @@
       keys.clear();
       requestAnimationFrame(() => $('canvas-wrap').focus({preventScroll: true}));
     }
+    if (currentStep === 3) {
+      checkPx4Env('px4_sitl_default', 's3-env-status');
+    }
     if (currentStep === 4) {
-      checkPx4Env($('s4-build-target')?.value || 'px4_fmu-v6x_pil');
+      checkPx4Env($('s4-build-target')?.value || 'px4_fmu-v6x_pil', 's4-env-status');
     }
     if (show1B) requestAnimationFrame(() => refreshGroundTests(false));
     if (show2A) { requestAnimationFrame(() => window.DITSCharts.resizeOfflineGrid()); runOfflineEval(); }
@@ -577,8 +580,8 @@
       }
     }
   }
-  async function checkPx4Env(target = 'px4_fmu-v6x_pil') {
-    const el = $('s4-env-status');
+  async function checkPx4Env(target = 'px4_fmu-v6x_pil', elId = 's4-env-status') {
+    const el = $(elId);
     if (!el) return;
     try {
       const res = await rpc('/api/px4/check', {target});
@@ -587,7 +590,8 @@
         el.textContent = `Toolchain ready for ${target} (${res.platform}${pyNote})`;
         el.style.color = '#86efac';
       } else if (Array.isArray(res.missing) && res.missing.length === 1 && res.missing[0] === 'PX4-Autopilot') {
-        el.textContent = `PX4-Autopilot not cloned yet (will auto-clone v1.18.0 on Make FMU Firmware); build tools ready (${res.platform}).`;
+        const btnLabel = target === 'px4_sitl_default' ? 'Make SITL Firmware' : 'Make FMU Firmware';
+        el.textContent = `PX4-Autopilot not cloned yet (will auto-clone v1.18.0 on ${btnLabel}); build tools ready (${res.platform}).`;
         el.style.color = '#fbbf24';
       } else {
         el.textContent = res.message || `Missing prerequisites for ${target}`;
@@ -680,7 +684,7 @@
         if (res.build_sha) $('s4-sha').value = res.build_sha;
       }
       if (res.px4_artifacts) syncPx4ArtifactsUI(res.px4_artifacts, false, true);
-      if (target !== 'px4_sitl_default') checkPx4Env(target);
+      checkPx4Env(target, target === 'px4_sitl_default' ? 's3-env-status' : 's4-env-status');
     } catch (err) {
       if (statusEl) {
         delete statusEl.dataset.busy;

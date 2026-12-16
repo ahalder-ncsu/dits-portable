@@ -112,32 +112,82 @@ def find_px4_autopilot(
 PX4_DEFAULT_REPO_URL = "https://github.com/PX4/PX4-Autopilot.git"
 PX4_DEFAULT_TAG = "v1.18.0"
 
+_TEXT_SUFFIXES = frozenset({
+    ".hpp", ".cpp", ".h", ".c", ".in", ".cmake", ".px4board",
+    ".yaml", ".yml", ".msg", ".json", ".py", ".sh",
+})
+_TEXT_NAMES = frozenset({"CMakeLists.txt", "Kconfig"})
 
-def ensure_px4_autopilot(
+
+def is_wsl() -> bool:
+    """Return True when running inside Windows Subsystem for Linux (WSL/WSL2)."""
+    if platform.system() != "Linux":
+        return False
+    if os.environ.get("WSL_DISTRO_NAME") or os.environ.get("WSL_INTEROP"):
+        return True
+    try:
+        return "microsoft" in Path("/proc/version").read_text(encoding="utf-8", errors="ignore").lower()
+    except OSError:
+        return False
+
+
+def is_windows_drvfs_path(path: Path) -> bool:
+    """Return True on WSL when path lives on a Windows drive mount (/mnt/<letter>/...)."""
+    if not is_wsl():
+        return False
+    try:
+        parts = path.resolve(strict=False).parts
+    except OSError:
+        parts = path.parts
+    return len(parts) >= 3 and parts[0] == "/" and parts[1] == "mnt" and len(parts[2]) == 1 and parts[2].isalpha()
+
+
+def _is_text_template(path: str | os.PathLike[str]) -> bool:
+    p = Path(os.fspath(path))
+    return p.suffix.lower() in _TEXT_SUFFIXES or p.name in _TEXT_NAMES or p.name.startswith("rc.")
+
+
+def _copy_normalized(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """Copy src to dst, normalizing CRLF to LF for text build/config files."""
+    src_p = Path(os.fspath(src))
+    dst_p = Path(os.fspath(dst))
+    if _is_text_template(src_p):
+        raw = src_p.read_bytes()
+        if b"\r\n" in raw:
+            dst_p.write_bytes(raw.replace(b"\r\n", b"\n"))
+            shutil.copystat(src_p, dst_p)
+            return
+    shutil.copy2(src_p, dst_p)
+
+
+def ensure_px4_autopilot_with_status(
     explicit_path: str | Path | None = None,
     search_roots: list[Path] | None = None,
     target_dir: Path | None = None,
-) -> Path | None:
-    """Locate PX4-Autopilot, or clone upstream v1.18.0 automatically when missing."""
+) -> tuple[Path | None, str]:
+    """Locate PX4-Autopilot, or clone upstream v1.18.0 automatically, returning (path, error)."""
     existing = find_px4_autopilot(explicit_path=explicit_path, search_roots=search_roots)
     if existing is not None:
-        return existing
+        return existing, ""
     if explicit_path:
-        return None
+        return None, f"Specified PX4-Autopilot directory is invalid or incomplete: {explicit_path}"
     git_exe = _which_tool("git") or shutil.which("git")
     if not git_exe:
-        return None
+        return None, "git is not installed or not on PATH; install git to clone PX4-Autopilot v1.18.0."
     dest = target_dir
     if dest is None:
         here = Path(__file__).resolve()
         ws = next((p for p in here.parents if (p / "DigitalTwinApp").is_dir()), None)
-        if ws is not None:
+        if ws is not None and not is_windows_drvfs_path(ws):
             dest = ws / "PX4-Autopilot"
         else:
             dest = Path.home() / ".cache" / "dits" / "PX4-Autopilot"
     dest = dest.expanduser().resolve()
     if dest.exists() and any(dest.iterdir()):
-        return None
+        return None, (
+            f"Directory {dest} already exists and is non-empty, but is not a complete PX4-Autopilot checkout "
+            f"(missing CMakeLists.txt or src/modules). Remove {dest} or set DITS_PX4_AUTOPILOT_DIR."
+        )
     dest.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
         [
@@ -158,8 +208,26 @@ def ensure_px4_autopilot(
     )
     if proc.returncode != 0:
         shutil.rmtree(dest, ignore_errors=True)
-        return None
-    return find_px4_autopilot(explicit_path=dest)
+        detail = "\n".join(p for p in (proc.stderr.strip(), proc.stdout.strip()) if p)
+        return None, f"Failed to clone PX4-Autopilot {PX4_DEFAULT_TAG} into {dest}: {detail or f'git exit {proc.returncode}'}"
+    found = find_px4_autopilot(explicit_path=dest)
+    if found is None:
+        return None, f"Cloned {dest}, but it does not look like a valid PX4-Autopilot tree."
+    return found, ""
+
+
+def ensure_px4_autopilot(
+    explicit_path: str | Path | None = None,
+    search_roots: list[Path] | None = None,
+    target_dir: Path | None = None,
+) -> Path | None:
+    """Locate PX4-Autopilot, or clone upstream v1.18.0 automatically when missing."""
+    px4_dir, _ = ensure_px4_autopilot_with_status(
+        explicit_path=explicit_path,
+        search_roots=search_roots,
+        target_dir=target_dir,
+    )
+    return px4_dir
 
 
 def _which_tool(name: str) -> str | None:
@@ -256,7 +324,7 @@ def _find_px4_python() -> str | None:
         if cand and cand not in candidates and Path(cand).is_file():
             candidates.append(str(cand))
     core_probe = "import kconfiglib, em, genmsg, jinja2, jsonschema, yaml, packaging, pkg_resources; assert hasattr(em, 'RAW_OPT')"
-    full_probe = core_probe + "; import nunavut, toml"
+    full_probe = core_probe + "; import nunavut, toml, cerberus, lxml, lark"
     fallback: str | None = None
     for py in candidates:
         try:
@@ -363,7 +431,7 @@ def check_build_environment(px4_dir: Path | None, target: str = SITL_TARGET) -> 
     if target != SITL_TARGET and arm_specs_missing:
         missing.extend(f"{spec} (GNU Arm Embedded newlib specs)" for spec in arm_specs_missing)
     if px4_python is None and px4_dir is not None and (px4_dir / "msg" / "CMakeLists.txt").is_file():
-        missing.append("px4_python (kconfiglib, empy<4, pyros-genmsg)")
+        missing.append("px4_python (kconfiglib, empy<4, pyros-genmsg, nunavut, cerberus, lxml)")
 
     ok = len(missing) == 0
     if ok:
@@ -371,7 +439,11 @@ def check_build_environment(px4_dir: Path | None, target: str = SITL_TARGET) -> 
     else:
         hint = ""
         if platform.system() == "Windows":
-            hint = " (On Windows, run inside WSL2 or MSYS2 with PX4 toolchain installed.)"
+            hint = (
+                " (Native Windows cannot build PX4 SITL or .px4 firmware. "
+                "Stage 3 C++ Parity Gate works natively via ae352_native.dll; "
+                "to build PX4 SITL or .px4 firmware on Windows, run DITS inside WSL2 Ubuntu — see README Section 1.B.)"
+            )
         elif platform.system() == "Darwin":
             hint = " (On macOS: install the complete GNU Arm Embedded toolchain, including newlib specs; then verify with arm-none-eabi-g++ -print-file-name=nosys.specs. For Homebrew: brew reinstall --cask gcc-arm-embedded.)"
         msg = f"Missing prerequisites for {target}: {', '.join(missing)}{hint}"
@@ -380,6 +452,7 @@ def check_build_environment(px4_dir: Path | None, target: str = SITL_TARGET) -> 
         "target": target,
         "px4_dir": str(px4_dir) if px4_dir else "",
         "platform": platform.system(),
+        "wsl": is_wsl(),
         "tools": tools,
         "px4_python": px4_python or "",
         "arm_gcc": str(arm_gcc) if arm_gcc else "",
@@ -393,7 +466,7 @@ def _copy_files_flat(source: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     for path in sorted(source.iterdir()):
         if path.is_file():
-            shutil.copy2(path, destination / path.name)
+            _copy_normalized(path, destination / path.name)
 
 
 def _patch_message_list(src_text: str) -> str:
@@ -404,7 +477,7 @@ def _patch_message_list(src_text: str) -> str:
     if anchor in lines:
         idx = lines.index(anchor) + 1
     else:
-        idx = lines.index("set(msg_files") + 1
+        idx = next((i + 1 for i, line in enumerate(lines) if line.strip().startswith("set(msg_files")), 1)
     lines[idx:idx] = messages
     return "\n".join(lines) + "\n"
 
@@ -456,6 +529,9 @@ def _patch_cortex_m7_toolchain(text: str) -> str:
 
 def _symlink_children(src_dir: Path, dst_dir: Path, skip: set[str]) -> None:
     dst_dir.mkdir(parents=True, exist_ok=True)
+    for existing in list(dst_dir.iterdir()):
+        if existing.is_symlink() and not existing.exists():
+            existing.unlink(missing_ok=True)
     for child in src_dir.iterdir():
         if child.name in skip:
             continue
@@ -671,7 +747,7 @@ def generate_cpp_controller_files(
     """Generate C++ runtime profile header and stage the dits PX4 module."""
     template_dir = _resources_dir() / "dits"
     if template_dir.is_dir() and template_dir.resolve() != module_dir.resolve():
-        shutil.copytree(template_dir, module_dir, dirs_exist_ok=True)
+        shutil.copytree(template_dir, module_dir, copy_function=_copy_normalized, dirs_exist_ok=True)
     else:
         module_dir.mkdir(parents=True, exist_ok=True)
 
@@ -813,6 +889,46 @@ def _read_compiled_build_hash(build_dir: Path) -> str:
     return ""
 
 
+def ensure_px4_submodules(
+    px4_dir: Path,
+    *,
+    env: dict[str, str] | None = None,
+    target: str = SITL_TARGET,
+) -> tuple[bool, dict[str, Any]]:
+    """Ensure required PX4-Autopilot git submodules are initialized when .git is present."""
+    if not (px4_dir / ".git").exists() or not _is_full_px4_tree(px4_dir):
+        return True, {}
+    sentinel_paths = [
+        px4_dir / "src" / "lib" / "cdrstream" / "cyclonedds" / "CMakeLists.txt",
+        px4_dir / "src" / "modules" / "mavlink" / "mavlink" / "CMakeLists.txt",
+        px4_dir / "src" / "modules" / "uxrce_dds_client" / "Micro-XRCE-DDS-Client" / "CMakeLists.txt",
+        px4_dir / "src" / "lib" / "events" / "libevents" / "CMakeLists.txt",
+        px4_dir / "src" / "drivers" / "gps" / "devices" / "src" / "ubx.cpp",
+        px4_dir / "platforms" / "nuttx" / "NuttX" / "nuttx" / "Makefile",
+        px4_dir / "platforms" / "nuttx" / "NuttX" / "apps" / "Makefile",
+    ]
+    if all(p.is_file() for p in sentinel_paths):
+        return True, {}
+    git_exe = _which_tool("git") or "git"
+    sub_proc = subprocess.run(
+        [git_exe, "-C", str(px4_dir), "submodule", "update", "--init", "--recursive"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if sub_proc.returncode == 0:
+        return True, {}
+    detail = "\n".join(p for p in (sub_proc.stdout.strip(), sub_proc.stderr.strip()) if p)
+    return False, {
+        "error": f"Failed to initialize PX4 submodules: {detail}",
+        "error_report": _build_error_report(target, "PX4 submodule initialization", sub_proc.returncode, sub_proc.stdout, sub_proc.stderr),
+        "exit_code": sub_proc.returncode,
+        "stdout": sub_proc.stdout,
+        "stderr": sub_proc.stderr,
+    }
+
+
 def build_px4_target(
     px4_dir: Path | None,
     build_root: Path,
@@ -853,6 +969,8 @@ def build_px4_target(
     px4_python = env_check.get("px4_python") or ""
     if px4_python:
         configure_cmd.append(f"-DPYTHON_EXECUTABLE={px4_python}")
+        configure_cmd.append(f"-DPython3_EXECUTABLE={px4_python}")
+        configure_cmd.append(f"-DPython_EXECUTABLE={px4_python}")
     build_cmd = [cmake_exe, "--build", str(build_dir), "-j"]
 
     if dry_run:
@@ -874,44 +992,40 @@ def build_px4_target(
         shim_dir=build_root / ".px4_bin",
     )
 
-    # If the user cloned PX4-Autopilot without --recurse-submodules, initialize submodules automatically.
-    submodules_missing = (
-        not (px4_dir / "src" / "lib" / "cdrstream" / "cyclonedds" / "CMakeLists.txt").is_file()
-        or not (px4_dir / "platforms" / "nuttx" / "NuttX" / "nuttx" / "Makefile").is_file()
-        or not (px4_dir / "platforms" / "nuttx" / "NuttX" / "apps" / "Makefile").is_file()
-    )
-    if (px4_dir / ".git").exists() and _is_full_px4_tree(px4_dir) and submodules_missing:
-        git_exe = _which_tool("git") or "git"
-        sub_proc = subprocess.run(
-            [git_exe, "-C", str(px4_dir), "submodule", "update", "--init", "--recursive"],
-            env=sub_env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if sub_proc.returncode != 0:
-            detail = "\n".join(p for p in (sub_proc.stdout.strip(), sub_proc.stderr.strip()) if p)
-            return {
-                "ok": False,
-                "target": target,
-                "artifact_path": "",
-                "build_sha": staged["build_sha"],
-                "error": f"Failed to initialize PX4 submodules: {detail}",
-                "error_report": _build_error_report(target, "PX4 submodule initialization", sub_proc.returncode, sub_proc.stdout, sub_proc.stderr),
-                "build_stage": "PX4 submodule initialization",
-                "exit_code": sub_proc.returncode,
-                "stdout": sub_proc.stdout,
-                "stderr": sub_proc.stderr,
-            }
+    # If the user cloned PX4-Autopilot without --recurse-submodules (or a shallow clone aborted), initialize submodules.
+    sub_ok, sub_err = ensure_px4_submodules(px4_dir, env=sub_env, target=target)
+    if not sub_ok:
+        return {
+            "ok": False,
+            "target": target,
+            "artifact_path": "",
+            "build_sha": staged["build_sha"],
+            "error": sub_err.get("error", "Failed to initialize PX4 submodules"),
+            "error_report": sub_err.get("error_report", ""),
+            "build_stage": "PX4 submodule initialization",
+            "exit_code": sub_err.get("exit_code"),
+            "stdout": sub_err.get("stdout", ""),
+            "stderr": sub_err.get("stderr", ""),
+        }
 
     try:
-        # Remove CMakeCache if switching source dir (e.g. old direct build -> overlay build).
+        # Remove CMakeCache if switching source dir, generator, or Python interpreter.
         cache_file = build_dir / "CMakeCache.txt"
-        if cache_file.is_file() and f"CMAKE_HOME_DIRECTORY:INTERNAL={source_dir}" not in cache_file.read_text(encoding="utf-8", errors="ignore"):
-            cache_file.unlink(missing_ok=True)
+        if cache_file.is_file():
+            cache_text = cache_file.read_text(encoding="utf-8", errors="ignore")
+            cache_stale = (
+                f"CMAKE_HOME_DIRECTORY:INTERNAL={source_dir}" not in cache_text
+                or f"CMAKE_GENERATOR:INTERNAL={generator}" not in cache_text
+                or (px4_python and f"Python3_EXECUTABLE:FILEPATH={px4_python}" not in cache_text and f"PYTHON_EXECUTABLE:FILEPATH={px4_python}" not in cache_text)
+            )
+            if cache_stale:
+                cache_file.unlink(missing_ok=True)
+                shutil.rmtree(build_dir / "CMakeFiles", ignore_errors=True)
 
         cfg_proc = subprocess.run(configure_cmd, env=sub_env, capture_output=True, text=True, check=False)
         if cfg_proc.returncode != 0:
+            # Avoid poisoning future retries with a broken partial CMakeCache.
+            cache_file.unlink(missing_ok=True)
             detail = "\n".join(p for p in (cfg_proc.stdout.strip(), cfg_proc.stderr.strip()) if p)
             return {
                 "ok": False,

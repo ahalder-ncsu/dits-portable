@@ -411,3 +411,127 @@ def test_macos_pyserial_sets_ftdi_low_latency_ioctl(monkeypatch) -> None:
         (42, expected_req, [1], True),
         (42, expected_req, [1], True),
     ]
+
+
+def test_build_px4_target_passes_python3_executable_and_normalizes_crlf(tmp_path: Path) -> None:
+    from dits.hardware.px4_builder import _copy_normalized
+
+    crlf_src = tmp_path / "controller.hpp"
+    crlf_src.write_bytes(b"line1\r\nline2\r\n")
+    lf_dst = tmp_path / "out" / "controller.hpp"
+    lf_dst.parent.mkdir(parents=True)
+    _copy_normalized(crlf_src, lf_dst)
+    assert lf_dst.read_bytes() == b"line1\nline2\n"
+
+    px4_dir = tmp_path / "PX4-Autopilot"
+    (px4_dir / "src" / "modules").mkdir(parents=True)
+    (px4_dir / "CMakeLists.txt").write_text("project(px4)\n", encoding="utf-8")
+    settings = load_configuration(resolve_digital_twin_root() / "ae352_config.v1.json")
+    with (
+        patch("dits.hardware.px4_builder._which_tool", return_value="/usr/bin/mock"),
+        patch("dits.hardware.px4_builder._find_px4_python", return_value="/opt/venv/bin/python"),
+    ):
+        res = build_px4_target(px4_dir, tmp_path / "bld", settings, DEFAULT_MODEL, target=SITL_TARGET, dry_run=True)
+    assert res["ok"] is True
+    assert "-DPYTHON_EXECUTABLE=/opt/venv/bin/python" in res["configure_cmd"]
+    assert "-DPython3_EXECUTABLE=/opt/venv/bin/python" in res["configure_cmd"]
+    assert "-DPython_EXECUTABLE=/opt/venv/bin/python" in res["configure_cmd"]
+
+
+def test_wsl_drvfs_build_root_falls_back_to_linux_cache(tmp_path: Path) -> None:
+    from dits.hardware.px4_builder import is_windows_drvfs_path
+    from dits.server import _resolve_px4_build_root
+
+    with patch("dits.hardware.px4_builder.is_wsl", return_value=True):
+        assert is_windows_drvfs_path(Path("/mnt/c/Users/test/dits-portable")) is True
+        assert is_windows_drvfs_path(Path("/home/test/dits-portable")) is False
+        resolved = _resolve_px4_build_root(Path("/mnt/c/Users/test/dits-portable/dits/resources"), Path("/mnt/c/proj"))
+    assert resolved == Path.home() / ".cache" / "dits" / "px4_build"
+
+
+def test_ensure_px4_submodules_detects_missing_mavlink_submodule(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+    from dits.hardware.px4_builder import ensure_px4_submodules
+
+    px4_dir = tmp_path / "PX4-Autopilot"
+    (px4_dir / ".git").mkdir(parents=True)
+    (px4_dir / "msg").mkdir(parents=True)
+    (px4_dir / "msg" / "CMakeLists.txt").write_text("set(msg_files)\n", encoding="utf-8")
+    (px4_dir / "boards" / "px4" / "fmu-v6x").mkdir(parents=True)
+    (px4_dir / "boards" / "px4" / "fmu-v6x" / "default.px4board").write_text("", encoding="utf-8")
+    (px4_dir / "boards" / "px4" / "sitl").mkdir(parents=True)
+    (px4_dir / "boards" / "px4" / "sitl" / "default.px4board").write_text("", encoding="utf-8")
+    (px4_dir / "src" / "modules" / "logger").mkdir(parents=True)
+    (px4_dir / "src" / "modules" / "logger" / "logged_topics.cpp").write_text("", encoding="utf-8")
+
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with patch("dits.hardware.px4_builder.subprocess.run", side_effect=fake_run):
+        ok, err = ensure_px4_submodules(px4_dir)
+    assert ok is True
+    assert err == {}
+    assert seen and seen[0][-4:] == ["submodule", "update", "--init", "--recursive"]
+
+
+def test_server_px4_build_skips_auto_clone_when_toolchain_missing_and_ui_has_s3_env_check() -> None:
+    hub = DesktopBackendHub(resolve_digital_twin_root())
+    html = (UI_DIR / "index.html").read_text(encoding="utf-8")
+    app_js = (UI_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'id="s3-env-status"' in html
+    assert "checkPx4Env('px4_sitl_default', 's3-env-status')" in app_js
+
+    missing_env = {
+        "ok": False,
+        "target": SITL_TARGET,
+        "px4_dir": "",
+        "platform": "Windows",
+        "wsl": False,
+        "tools": {"cmake": True, "ninja": False, "make": False, "cxx": False, "host_cc": False, "px4_python": True},
+        "px4_python": "python.exe",
+        "arm_gcc": "",
+        "arm_specs_missing": [],
+        "missing": ["PX4-Autopilot", "ninja or make", "C++ compiler (g++/clang++)"],
+        "message": "Missing prerequisites for px4_sitl_default: PX4-Autopilot, ninja or make, C++ compiler (g++/clang++)",
+    }
+    with (
+        patch("dits.server.find_px4_autopilot", return_value=None),
+        patch("dits.server.check_build_environment", return_value=missing_env),
+        patch("dits.server.ensure_px4_autopilot_with_status") as mock_clone,
+    ):
+        code, payload = hub.handle_rest("POST", "/api/px4/build", {"target": SITL_TARGET})
+    assert code == 400
+    assert payload["ok"] is False
+    mock_clone.assert_not_called()
+
+
+def test_requirements_include_all_px4_build_modules() -> None:
+    root = Path(__file__).resolve().parent.parent
+    req_text = (root / "requirements.txt").read_text(encoding="utf-8")
+    pyproject_text = (root / "pyproject.toml").read_text(encoding="utf-8")
+    for pkg in (
+        "kconfiglib",
+        "empy",
+        "pyros-genmsg",
+        "jinja2",
+        "jsonschema",
+        "pyyaml",
+        "packaging",
+        "future",
+        "toml",
+        "nunavut",
+        "cerberus",
+        "lxml",
+        "lark",
+        "pycryptodome",
+        "pyelftools",
+        "pygments",
+        "psutil",
+        "requests",
+        "argcomplete",
+    ):
+        assert pkg in req_text, f"{pkg} missing from requirements.txt"
+        assert pkg in pyproject_text, f"{pkg} missing from pyproject.toml"

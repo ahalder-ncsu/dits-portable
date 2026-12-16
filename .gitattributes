@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+*.hpp text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.c text eol=lf
+*.in text eol=lf
+*.cmake text eol=lf
+CMakeLists.txt text eol=lf
+Kconfig text eol=lf
+*.px4board text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.msg text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.sh text eol=lf
+rc.* text eol=lf

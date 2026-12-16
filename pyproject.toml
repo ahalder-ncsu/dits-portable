@@ -29,6 +29,15 @@ dependencies = [
     "future",
     "toml>=0.9",
     "nunavut>=1.1.0",
+    "cerberus",
+    "lxml",
+    "lark",
+    "pycryptodome",
+    "pyelftools",
+    "pygments",
+    "psutil",
+    "requests",
+    "argcomplete",
 ]
 
 [project.optional-dependencies]
