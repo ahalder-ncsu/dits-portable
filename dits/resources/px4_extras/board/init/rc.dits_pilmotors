@@ -1,0 +1,30 @@
+#!/bin/sh
+# DITS pilmotors/default firmware: PIL controller plus optional TELEM1 Ennoid BMS.
+set DITS_BENCH_DRIVERS 1
+set DITS_PILMOTORS_ARM_BYPASS 0
+
+# Bench motor-arming overrides apply only to pilmotors (CONFIG_DITS_MOTOR_OUTPUT=y defines DITS_OUT_EN).
+if param greater -s DITS_OUT_EN -1
+then
+	set DITS_PILMOTORS_ARM_BYPASS 1
+	if ! param compare -s CBRK_IO_SAFETY 22027
+	then
+		param set CBRK_IO_SAFETY 22027
+	fi
+	if ! param compare -s CBRK_USB_CHK 197848
+	then
+		param set CBRK_USB_CHK 197848
+	fi
+	if ! param compare -s CBRK_SUPPLY_CHK 894281
+	then
+		param set CBRK_SUPPLY_CHK 894281
+	fi
+	if ! param compare -s CBRK_FLIGHTTERM 121212
+	then
+		param set CBRK_FLIGHTTERM 121212
+	fi
+	if ! param compare -s COM_FLTMODE_BOOT 0
+	then
+		param set COM_FLTMODE_BOOT 0
+	fi
+fi

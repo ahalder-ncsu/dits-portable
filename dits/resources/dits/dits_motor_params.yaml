@@ -1,0 +1,38 @@
+module_name: dits
+parameters:
+- group: DITS
+  definitions:
+    DITS_OUT_EN:
+      description:
+        short: Enable motor output from the PIL controller
+        long: |
+          1 (default in pilmotors) = dits publishes controller throttles to actuator_motors whenever armed by the DITS host (Arm control or FrSky Ch8 switch) and replies are fresh and valid, and automatically force-arms/disarms commander to match. 0 = software mute (always NaN = disarmed output). Output pins are chosen separately with PWM_MAIN_FUNCn / PWM_AUX_FUNCn Motor1..Motor12 assignments.
+      type: int32
+      default: 1
+      min: 0
+      max: 1
+      values:
+        0: Disabled (always NaN = disarmed output)
+        1: Enabled (armed by DITS host / FrSky Ch8)
+    DITS_OUT_MAX:
+      description:
+        short: Motor output cap
+        long: Upper bound applied to every published motor value after DITS_ESC_SCLn scaling (normalized thrust 0..1; 1.0 default for full tied-down bench range, lower e.g. to 0.30 for props-off or initial checks).
+      type: float
+      default: 1.0
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.05
+    DITS_ESC_SCL${i}:
+      description:
+        short: Motor ${i} ESC throttle scale
+        long: Per-motor ESC throttle scale s. ESC ${i} responds with an equivalent throttle command*s, so the published motor value is min(throttle/s, 1.0), then capped by DITS_OUT_MAX. Motor i is rotor ID i (Motor1..Motor12 output functions).
+      type: float
+      default: 1.0
+      min: 0.1
+      max: 1.0
+      decimal: 3
+      increment: 0.01
+      num_instances: 12
+      instance_start: 1

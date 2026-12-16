@@ -1,0 +1,21 @@
+# Python environments and caches
+.venv/
+.venv-wsl/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Generated runtime builds, firmware, logs, and user projects
+dits/resources/runs/
+dits/resources/px4_build/
+dits/resources/firmware/
+PX4-Autopilot/
+*.ditsproj/

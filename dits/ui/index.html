@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DITS · Digital Twin Simulator</title>
+<link rel="stylesheet" href="/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/app.css">
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/uPlot.iife.min.js"></script>
+<script defer src="/scene3d.js"></script>
+<script defer src="/charts.js"></script>
+<script defer src="/spec_form.js"></script>
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">DITS · Digital Twin Simulator</div>
+  <nav id="stepper" aria-label="Verification workflow">
+    <button data-step="1" class="step-btn active">1A · Inputs</button>
+    <button data-step="11" class="step-btn">1B · Curves &amp; Opt</button>
+    <button data-step="20" class="step-btn">2A · Tune &amp; Plots</button>
+    <button data-step="2" class="step-btn">2B · Live Sim</button>
+    <button data-step="3" class="step-btn">3 · SITL Replay</button>
+    <button data-step="4" class="step-btn">4A · PIL</button>
+    <button data-step="42" class="step-btn">4B · ULog</button>
+    <button data-step="7" class="step-btn">5 · Flight</button>
+  </nav>
+  <div class="top-actions">
+    <span id="link-pill" class="pill">100 Hz · Local</span>
+    <label class="font-control" title="Scales plot titles, axis labels and legends only">Plot text <input id="font-scale" type="range" min="75" max="150" step="5" value="100" aria-label="Plot text size"><output id="font-scale-value">100%</output></label>
+    <button id="btn-save-proj" class="btn-sec">Save Project</button>
+    <button id="btn-load-proj" class="btn-sec">Load Project</button>
+    <button id="btn-estop" class="btn-estop" title="Shortcut: Spacebar on hardware steps">E-STOP / DISARM</button>
+  </div>
+</header>
+
+<div id="workspace">
+  <aside id="sidebar">
+    <!-- STAGE 1A -->
+    <section class="step-pane active" id="pane-1">
+      <h2>1A · Vehicle &amp; Notebook Inputs</h2>
+      <div class="row">
+        <label>Preset <select id="s1-preset">
+          <option value="calibrated_45v">DITS 45V Calibrated (+10%)</option>
+          <option value="original_nominal">DITS Original Nominal</option>
+          <option value="quad_x4">Benchmark X-Quad (4 Rotors)</option>
+          <option value="hex_6">Heavy Hexacopter (6 Rotors)</option>
+        </select></label>
+        <button id="s1-load-preset" class="btn-sec">Load</button>
+      </div>
+      <h3>Environment &amp; Terrain Origin</h3>
+      <div class="grid2">
+        <label>Lat₀ (°)<input id="s1-lat" type="number" step="0.0001"></label>
+        <label>Lon₀ (°)<input id="s1-lon" type="number" step="0.0001"></label>
+        <label>Wind N (m/s)<input id="s1-wn" type="number" step="0.5"></label>
+        <label>Wind E (m/s)<input id="s1-we" type="number" step="0.5"></label>
+      </div>
+      <label>3D Scene
+        <select id="s1-scene">
+          <option value="flat_grid">Flat Grid (Offline)</option>
+          <option value="offline_dem">Low-Poly Terrain Mesh</option>
+          <option value="online_3d_map">3D Site Origin + Buildings</option>
+        </select>
+      </label>
+      <h3>Vehicle Specification</h3>
+      <div id="s1-spec-form"></div>
+      <div class="row">
+        <button id="s1-apply" class="btn-pri">Apply Inputs → 3D</button>
+        <button id="s1-to-1b" class="btn-sec">Next: 1B Curves →</button>
+      </div>
+      <div class="row">
+        <button id="s1-export-prof" class="btn-sec">Export Pixhawk Profile (.bin)</button>
+      </div>
+      <div id="s1-status" class="note">Orbit the 3D CAD view with left-click drag; zoom with scroll wheel.</div>
+    </section>
+
+    <!-- STAGE 1B -->
+    <section class="step-pane" id="pane-11">
+      <h2>1B · Ground Test Curves &amp; Optimizer</h2>
+      <p class="note">Drag the 3 motor/prop curves or edit scalars to stage 1B curves (Battery OCV &amp; Hover Power reflect Cell IR &amp; Min/Max V read-only). Click <b>Run Optimizer</b> to commit updates to 1A.</p>
+      <h3>Editable Propulsion / Battery Specs</h3>
+      <div class="grid2">
+        <label>Cell V Max (V)<input id="s1b-cvmax" type="number" step="0.01"></label>
+        <label>Cell V Min (V)<input id="s1b-cvmin" type="number" step="0.01"></label>
+        <label>Batt Cells (S)<input id="s1b-ns" type="number" step="1"></label>
+        <label>Batt E Dens (Wh/kg)<input id="s1b-ed" type="number" step="1"></label>
+        <label>Cell IR (Ω)<input id="s1b-ir" type="number" step="0.0005"></label>
+        <label>Motor KV<input id="s1b-kv" type="number" step="5"></label>
+        <label>ESC Cutoff<input id="s1b-cut" type="number" step="0.01"></label>
+        <label>Mixer Min<input id="s1b-mmin" type="number" step="0.01"></label>
+      </div>
+      <div class="row">
+        <button id="s1b-apply-scalars" class="btn-sec">Update 1B Curves</button>
+        <button id="s1b-reset-curves" class="btn-sec">Restore 1A Specs</button>
+      </div>
+      <h3>Controller Constraints &amp; LQR Solver</h3>
+      <div class="grid2">
+        <label>LQR Gain Solver <select id="s1b-solver">
+          <option value="deterministic">Deterministic (CARE + NM)</option>
+          <option value="pso">Particle Swarm (CARE + PSO)</option>
+          <option value="ga">Genetic Alg (CARE + GA)</option>
+        </select></label>
+        <label>Ctrl Delay (s)<input id="s1b-delay" type="number" step="0.001"></label>
+        <label>BW Roll/Pitch (rad/s)<input id="s1b-bw-rp" type="number" step="0.2" value="4.5"></label>
+        <label>BW Yaw / Alt (rad/s)<input id="s1b-bw-yaw" type="number" step="0.2" value="1.8"></label>
+        <label>BW Alt (rad/s)<input id="s1b-bw-alt" type="number" step="0.2" value="2.8"></label>
+        <label>Disk Margin Min<input id="s1b-dm" type="number" step="0.05"></label>
+        <label>DRP Max (dB)<input id="s1b-drp" type="number" step="0.2"></label>
+        <label>Damping Min<input id="s1b-zmin" type="number" step="0.05"></label>
+      </div>
+      <h3>Reported Aircraft Values (Read-Only)</h3>
+      <div class="metrics-box">
+        <div>V_PACK_NOM <output id="rep-vnom">—</output></div>
+        <div>BATT_CAP <output id="rep-cap">—</output></div>
+        <div>RPM_HOVER <output id="rep-rpmh">—</output></div>
+        <div>THROTTLE_HOV <output id="rep-thrh">—</output></div>
+        <div>RPM_MAX <output id="rep-rpmm">—</output></div>
+        <div>HOVER TWR <output id="rep-twr">—</output></div>
+        <div>P_HOVER / I_HOV <output id="rep-phov">—</output></div>
+        <div>Limit Factor <output id="rep-lim">—</output></div>
+      </div>
+      <div class="row">
+        <button id="s1-optimize" class="btn-pri">Run Optimizer</button>
+        <button id="s1b-to-2a" class="btn-sec">Next: 2A Plots →</button>
+      </div>
+      <div id="s1b-status" class="note">Adjust curves or run optimizer to inspect stability margins.</div>
+      <h3>Optimization Convergence &amp; Solved Gains</h3>
+      <pre id="s1b-opt-log" class="codebox">Click Run Optimizer to view the nominal-anchor objective, penalty-gradient diagnostic, and active gains.</pre>
+      <h3>Local Gain Sensitivity</h3>
+      <label>Axis
+        <select id="s1b-sensitivity-axis">
+          <option value="roll">Roll</option>
+          <option value="pitch">Pitch</option>
+          <option value="yaw">Yaw</option>
+          <option value="alt">Altitude</option>
+        </select>
+      </label>
+      <canvas id="s1b-sensitivity" class="sensitivity-canvas" aria-label="Local gain sensitivity heatmap"></canvas>
+      <p class="note">Rows are normalized constraint margins or objective terms; columns are the three derived gains. Green means a 1% gain increase locally improves margin or reduces J; red means it worsens it. This is local sensitivity, not statistical correlation. The plot is local to the selected axis and operating point.</p>
+    </section>
+
+    <!-- STAGE 2A -->
+    <section class="step-pane" id="pane-20">
+      <h2>2A · Controller Tuning &amp; Plots</h2>
+      <p class="note">Mission-only closed-loop evaluation. Tune all 4 axis alphas and 4 outer/envelope limits, then inspect response plots before live flight.</p>
+      <label>Test Mission (M1–M14) <select id="s2a-mission"></select></label>
+      <h3>Inner Loop α (0=Soft, 1=Crisp)</h3>
+      <div class="sliders">
+        <label>α Roll <input type="range" id="t2a-ar" min="0" max="1" step="0.05" value="0.5"><span id="t2av-ar">0.50</span></label>
+        <label>α Pitch <input type="range" id="t2a-ap" min="0" max="1" step="0.05" value="0.5"><span id="t2av-ap">0.50</span></label>
+        <label>α Yaw <input type="range" id="t2a-ay" min="0" max="1" step="0.05" value="0.5"><span id="t2av-ay">0.50</span></label>
+        <label>α Alt <input type="range" id="t2a-aa" min="0" max="1" step="0.05" value="0.5"><span id="t2av-aa">0.50</span></label>
+      </div>
+      <h3>Outer Loop &amp; Envelope Limits</h3>
+      <div class="sliders">
+        <label>Max XY (m/s) <input type="range" id="t2a-xy" min="0.5" max="5.0" step="0.1" value="3.0"><span id="t2av-xy">3.0</span></label>
+        <label>Max Climb (m/s) <input type="range" id="t2a-climb" min="0.2" max="2.0" step="0.05" value="1.41"><span id="t2av-climb">1.41</span></label>
+        <label>Max Yaw (°/s) <input type="range" id="t2a-yaw" min="5" max="45" step="1" value="31.8"><span id="t2av-yaw">31.8</span></label>
+        <label>Max Tilt (°) <input type="range" id="t2a-tilt" min="5" max="30" step="1" value="25"><span id="t2av-tilt">25</span></label>
+        <label>Autoland (V) <input type="range" id="t2a-autoland" min="30.0" max="50.4" step="0.2" value="36.0"><span id="t2av-autoland">36.0</span></label>
+      </div>
+      <div class="row">
+        <button id="s2a-run" class="btn-pri">Compute Response Plots</button>
+        <button id="s2a-run-gate" class="btn-sec">Run M1-M14 Pass/Fail Gate</button>
+        <button id="s2a-to-2b" class="btn-sec">Open 2B Live Sim →</button>
+      </div>
+      <div id="s2a-status" class="note">Ready to compute 6 closed-loop response curves.</div>
+      <div id="s2a-gate-banner" class="banner">Offline benchmark gate not run</div>
+      <div id="s2a-gate-progress" class="suite-progress hidden"><div class="suite-progress-bar"><div id="s2a-gate-progress-fill"></div></div><div id="s2a-gate-progress-text">0/14</div></div>
+      <div id="s2a-gate-table" class="table-wrap"></div>
+      <div id="s2a-summary" class="metrics-box">
+        <div>Max Pos Err <output id="m2a-err">—</output></div>
+        <div>Final Err <output id="m2a-ferr">—</output></div>
+        <div>Max Tilt <output id="m2a-tilt">—</output></div>
+        <div>Max Throttle <output id="m2a-thr">—</output></div>
+      </div>
+    </section>
+
+    <!-- STAGE 2B -->
+    <section class="step-pane" id="pane-2">
+      <h2>2B · Live 3D Python Simulator</h2>
+      <div class="row">
+        <label>Mode <select id="sim-mode">
+          <option value="KEYBOARD">Keyboard (WASD/Arrows)</option>
+          <option value="JOYSTICK">Xbox Gamepad</option>
+          <option value="MISSION">Mission Replay (M1–M14)</option>
+        </select></label>
+        <label>Mission <select id="sim-mission"></select></label>
+      </div>
+      <div class="row">
+        <button id="btn-arm" class="btn-pri">Arm</button>
+        <button id="btn-pause" class="btn-sec">Pause</button>
+        <button id="btn-step" class="btn-sec">Step</button>
+        <button id="btn-reset" class="btn-sec">Reset</button>
+      </div>
+      <h3>Live Gain &amp; Limit Tuning (All 8 Axes)</h3>
+      <div class="sliders">
+        <label>α Roll <input type="range" id="t-ar" min="0" max="1" step="0.05" value="0.5"><span id="tv-ar">0.50</span></label>
+        <label>α Pitch <input type="range" id="t-ap" min="0" max="1" step="0.05" value="0.5"><span id="tv-ap">0.50</span></label>
+        <label>α Yaw <input type="range" id="t-ay" min="0" max="1" step="0.05" value="0.5"><span id="tv-ay">0.50</span></label>
+        <label>α Alt <input type="range" id="t-aa" min="0" max="1" step="0.05" value="0.5"><span id="tv-aa">0.50</span></label>
+        <label>Max XY (m/s) <input type="range" id="t-xy" min="0.5" max="5.0" step="0.1" value="3.0"><span id="tv-xy">3.0</span></label>
+        <label>Max Climb (m/s) <input type="range" id="t-climb" min="0.2" max="2.0" step="0.05" value="1.41"><span id="tv-climb">1.41</span></label>
+        <label>Max Yaw (°/s) <input type="range" id="t-yaw" min="5" max="45" step="1" value="31.8"><span id="tv-yaw">31.8</span></label>
+        <label>Max Tilt (°) <input type="range" id="t-tilt" min="5" max="30" step="1" value="25"><span id="tv-tilt">25</span></label>
+        <label>Autoland (V) <input type="range" id="t-autoland" min="30.0" max="50.4" step="0.2" value="36.0"><span id="tv-autoland">36.0</span></label>
+      </div>
+      <div class="row">
+        <button id="s2b-update-2a" class="btn-sec">← Update 2A Plots</button>
+        <button id="s2b-to-3" class="btn-pri">Next: 3 SITL →</button>
+      </div>
+      <button class="btn-sec goto-s1">← 1A Params</button>
+    </section>
+
+    <!-- STAGE 3 -->
+    <section class="step-pane" id="pane-3">
+      <h2>3 · C++ / PX4 SITL Parity &amp; Replay</h2>
+      <p class="note">Verifies bit-exact C++ parity &amp; command-following across all 14 benchmark tests (M1–M14) on this computer and replays any mission in 3D with Python Ghost overlaid on C++ Solid. (Pixhawk 6X <code>.px4</code> firmware is built in Stage 4A.)</p>
+      <div class="row">
+        <button id="s3-make-sitl" class="btn-sec">Make SITL Firmware</button>
+        <button id="s3-run" class="btn-pri">Run Full 14-Mission Parity Gate</button>
+      </div>
+      <div id="s3-make-status" class="note"></div>
+      <div id="s3-banner" class="banner">Not run yet</div>
+      <div id="s3-progress" class="suite-progress hidden"><div class="suite-progress-bar"><div id="s3-progress-fill"></div></div><div id="s3-progress-text">0/14</div></div>
+      <h3>3D Comparison Replay (Ghost ON)</h3>
+      <label>Replay Case <select id="s3-replay-case"></select></label>
+      <div class="row">
+        <button id="s3-replay-btn" class="btn-pri">Replay in 3D (Ghost On)</button>
+        <button id="s3-replay-reset" class="btn-sec">Restart</button>
+        <button id="s3-save-sitl" class="btn-sec">Save SITL FW</button>
+      </div>
+      <div id="s3-replay-note" class="note">Select M1–M14 or T00–T10 to watch Solid (C++) vs Ghost (Python).</div>
+      <details>
+        <summary>Expand 14-Mission Benchmark &amp; Parity Table</summary>
+        <div id="s3-table" class="table-wrap"></div>
+      </details>
+      <div class="row">
+        <button class="btn-sec goto-s1">← 1A Params</button>
+        <button id="s3-to-4" class="btn-pri">Next: 4A · PIL →</button>
+      </div>
+    </section>
+
+    <section class="step-pane" id="pane-4">
+      <h2>4A · Pixhawk 6X PIL (QGC + TELEM2)</h2>
+      <p class="note">Build a <code>.px4</code> image below (this auto-fills the file &amp; SHA-256), flash it via QGroundControl, start <code>dits</code> in QGC MAVLink Shell, then run PIL tests or live flight.</p>
+
+      <h3>1 · Build &amp; Export .px4 Firmware</h3>
+      <div id="s4-env-status" class="note">Checking PX4 build toolchain...</div>
+      <div class="row">
+        <label>FMU Build Variant <select id="s4-build-target">
+          <option value="px4_fmu-v6x_pil">PIL only (px4_fmu-v6x_pil)</option>
+          <option value="px4_fmu-v6x_pilmotors">PIL + motor commands + TELEM1 BMS (px4_fmu-v6x_pilmotors)</option>
+          <option value="px4_fmu-v6x_default">Default research (px4_fmu-v6x_default)</option>
+        </select></label>
+        <button id="s4-make-fmu" class="btn-pri">Make FMU Firmware</button>
+      </div>
+      <div id="s4-make-status" class="note"></div>
+      <label>.px4 Firmware File (auto-filled by Make FMU Firmware) <input id="s4-px4" type="text" placeholder="Click Make FMU Firmware above, or enter path to .px4"></label>
+      <label>Build SHA-256 (auto-filled from .px4 build; must match QGC) <input id="s4-sha" type="text" placeholder="64-hex firmware build hash"></label>
+      <div class="row">
+        <button id="s4-save-pil" class="btn-sec" title="Export built px4_fmu-v6x_pil.px4 for QGroundControl">Export .px4 for QGC · PIL only</button>
+        <button id="s4-save-pilmotors" class="btn-sec" title="Export built px4_fmu-v6x_pilmotors.px4 (opt-in motors + TELEM1 BMS) for QGroundControl">Export .px4 for QGC · PIL + Motors</button>
+      </div>
+
+      <h3>2 · Flash in QGC &amp; Connect TELEM2 (FTDI)</h3>
+      <p class="note">With props removed: flash the exported <code>.px4</code> in QGC, connect a 3.3 V FTDI adapter to <b>TELEM2</b>, and run <code>dits start</code> (and <code>dits status</code>) in QGC MAVLink Shell.</p>
+      <div class="row">
+        <label>Detected Serial Ports <select id="s4-port-select"><option value="">Scanning serial ports...</option></select></label>
+        <button id="s4-refresh-ports" class="btn-sec">Refresh Ports</button>
+      </div>
+      <div class="grid2">
+        <label>TELEM2 Link (FTDI) <input id="s4-port" type="text" value="" placeholder="Auto-detect, or COM11, /dev/ttyUSB0, /dev/cu.usbserial-…"></label>
+      </div>
+
+      <h3>3 · Protocol &amp; 14-Mission PIL Gate</h3>
+      <button id="s4-run-tests" class="btn-pri">Run PIL Protocol &amp; 14-Mission Tests</button>
+      <div id="s4-banner" class="banner">Not run yet</div>
+      <div id="s4-progress" class="suite-progress hidden"><div class="suite-progress-bar"><div id="s4-progress-fill"></div></div><div id="s4-progress-text">0/14</div></div>
+      <h3>4 · Live PIL Flight &amp; Mission Replay</h3>
+      <div class="pole-switch" id="s4-motor-pole-box">
+        <div class="pole-labels">
+          <span id="s4-pole-left" class="pole-lbl active">No Publishing</span>
+          <span id="s4-pole-right" class="pole-lbl">Props Off / Drone Tied Down</span>
+        </div>
+        <input id="s4-motor-pole" type="range" min="0" max="1" step="1" value="0" aria-label="Motor output confirmation">
+        <div id="s4-pole-confirm" class="note">No Publishing (Sim-Only · <code>px4_fmu-v6x_pil</code> or <code>DITS_OUT_EN=0</code>): motors will NOT spin.</div>
+      </div>
+      <div class="row">
+        <label>Control Source <select id="s4-mode">
+          <option value="KEYBOARD">Keyboard (WASD/Arrows)</option>
+          <option value="JOYSTICK">Xbox Gamepad</option>
+          <option value="RC">FrSky RC (Pixhawk input_rc)</option>
+          <option value="MISSION">Mission Replay (M1–M14 / T00–T10)</option>
+        </select></label>
+        <label>Mission <select id="s4-mission"></select></label>
+      </div>
+      <div class="row">
+        <button id="s4-start-live" class="btn-pri">Run / Replay PIL (Ghost On)</button>
+        <button id="s4-arm" class="btn-sec">Arm</button>
+        <button id="s4-pause" class="btn-sec">Pause</button>
+        <button id="s4-disconnect" class="btn-sec">Stop PIL</button>
+      </div>
+      <div id="s4-note" class="note">Start <code>dits start</code> in QGC, then choose Mode / Mission and launch PIL.</div>
+      <details>
+        <summary>Expand 14-Mission PIL Benchmark &amp; Parity Table</summary>
+        <div id="s4-table" class="table-wrap"></div>
+      </details>
+      <details class="spec-section">
+        <summary>Motor outputs: rotor to Pixhawk pin plan</summary>
+        <div class="spec-body">
+          <p class="note">Rotors use MAIN outputs first, then AUX. Assign each row in QGC Actuators (Motor N to the listed output). The app never writes these parameters and never arms the vehicle.</p>
+          <button id="s4-plan-outputs" class="btn-sec">Plan outputs for current rotor count</button>
+          <div id="s4-output-plan" class="table-wrap"></div>
+        </div>
+      </details>
+      <h3>Simulation Speed, Link Lag &amp; Packet Loss</h3>
+      <div class="metrics-box">
+        <div>Sim Speed / State <output id="m-sim-lag">— Hz (1.00x) · Idle</output></div>
+        <div>RTT p50 / p95 <output id="m-rtt">— ms</output></div>
+        <div>PX4 Compute p95 <output id="m-comp">— ms</output></div>
+        <div>Packet Loss <output id="m-pkt-loss">0.00% (0 / 0)</output></div>
+        <div>Deadline misses <output id="m-miss">0</output></div>
+        <div>Memory (RSS) <output id="m-rss">— MB</output></div>
+        <div>Delay Proxy <output id="m-delay">15.00 ms</output></div>
+      </div>
+      <button id="s4-apply-delay" class="btn-sec">Apply Measured Latency to 1A Plant Delay</button>
+      <div class="row">
+        <button id="s4-to-4b" class="btn-sec">Open 4B ULog Analysis →</button>
+      </div>
+    </section>
+
+    <section class="step-pane" id="pane-42">
+      <h2>4B · PX4 Flight Logs (USB-C / ULog) &amp; Confirmation</h2>
+      <p class="note">Read recorded <code>.ulg</code> flight logs directly from Pixhawk via USB-C, load a local <code>.ulg</code> file, or inspect a preserved/opt-in TELEM2 uORB trace without adding serial lag to <code>pilmotors</code>.</p>
+      <div id="s4b-stream-status" class="banner">Select a Pixhawk USB-C log or local .ulg file to plot</div>
+      <div class="metrics-box">
+        <div>Source <output id="m4b-source">None</output></div>
+        <div>Sample Rate <output id="m4b-rate">— Hz</output></div>
+        <div>Read / Transfer <output id="m4b-lag">—</output></div>
+        <div>Packet Loss <output id="m4b-loss">0.00%</output></div>
+      </div>
+      <h3>1 · Read Recorded Logs via PX4 USB-C</h3>
+      <div class="row">
+        <label>Pixhawk USB-C Port <select id="s4b-usb-port"><option value="">Scanning USB ports...</option></select></label>
+        <button id="s4b-usb-refresh" class="btn-sec">Refresh</button>
+        <button id="s4b-usb-scan" class="btn-pri">Read PX4 Logs</button>
+      </div>
+      <div class="row">
+        <label>Recorded Flight Logs <select id="s4b-usb-logs"><option value="">Connect PX4 USB-C and click Read PX4 Logs...</option></select></label>
+        <button id="s4b-usb-plot" class="btn-pri">Download &amp; Plot</button>
+      </div>
+      <div id="s4b-usb-progress" class="suite-progress hidden"><div class="suite-progress-bar"><div id="s4b-usb-progress-fill"></div></div><div id="s4b-usb-progress-text">0%</div></div>
+      <div id="s4b-usb-status" class="note">Close QGC before reading logs over USB-C so the Pixhawk port is free.</div>
+      <h3>2 · Local .ulg File</h3>
+      <div class="row">
+        <label>PX4 ULog file (.ulg) <input id="s4-ulog-path" type="text" placeholder="/path/to/log.ulg"></label>
+        <input id="s4-ulog-file" type="file" accept=".ulg" class="hidden">
+        <button id="s4-ulog-browse" class="btn-sec">Browse</button>
+        <button id="s4-ulog-load" class="btn-pri">Load &amp; Plot</button>
+      </div>
+      <div id="s4-ulog-status" class="note">Select a PX4 SD-card ULog file for offline plotting / topic inspection.</div>
+      <h3>3 · Optional Live TELEM2 uORB Stream</h3>
+      <div class="row">
+        <label class="inline-chk"><input id="s4b-live-toggle" type="checkbox"> Poll live uORB over TELEM2 during PIL (adds serial load)</label>
+        <button id="s4b-clear-live" class="btn-sec">Clear Live Buffer</button>
+      </div>
+    </section>
+
+    <section class="step-pane" id="pane-7">
+      <h2>5 · Flight: Pixhawk 6X Recorded vs Python Plant</h2>
+      <p class="note">Read-only comparison. Forward the Pixhawk MAVLink stream from QGroundControl to this app: Solid is the recorded 6X state, Ghost is the Python plant and controller started from the same pose. Nothing is sent to the aircraft.</p>
+      <label>QGC MAVLink forward URI <input id="s7-uri" type="text" value="udpin:0.0.0.0:14551"></label>
+      <div class="row">
+        <button id="s7-connect" class="btn-pri">Listen to QGC MAVLink</button>
+        <button id="s7-zero" class="btn-sec">Zero NED origin</button>
+      </div>
+      <div id="s7-status" class="note">Waiting for QGroundControl telemetry stream.</div>
+      <div class="metrics-box">
+        <div>Position separation <output id="m7-pos">— m</output></div>
+        <div>Attitude separation <output id="m7-att">— °</output></div>
+        <div>Pack V (6X / Python) <output id="m7-volt">— / — V</output></div>
+        <div>Telemetry age <output id="m7-age">— s</output></div>
+      </div>
+    </section>
+  </aside>
+  <div id="sidebar-resizer" title="Drag to resize left panel"></div>
+
+  <main id="viewport-area">
+    <!-- 3D Viewport (Stages 1A, 2B, 3, 4-7) -->
+    <div id="canvas-wrap" tabindex="0">
+      <div id="orbit-hint" class="orbit-hint">1A Inspection View · Left-Drag: Rotate around CG · Scroll: Zoom · Double-Click: Reset</div>
+      <!-- Exact _pilot_page.py Telemetry & Cockpit Overlay (Hidden in Stage 1A) -->
+      <div id="cockpit-left" class="cockpit-overlay hidden">
+        <div class="panel-box">
+          <div class="title" id="hud-title">LIVE PYTHON TELEMETRY</div>
+          Mode: <output id="hud-mode" class="val">KEYBOARD</output><br>
+          Armed: <output id="hud-arm" class="val">DISARMED</output><br>
+          Sim Time: <output id="hud-t" class="val">0.00 s</output><br>
+          Armed Time: <output id="hud-t-armed" class="val">0.00 s</output><br>
+          Display / Physics: <output id="hud-fps" class="val">— FPS / — Hz</output><br>
+          Pos NED (m): <output id="hud-xyz" class="val">0, 0, 0</output><br>
+          V_in / Vz: <output id="hud-vel" class="val">0.00 / 0.00 m/s</output><br>
+          Batt (<output id="hud-ibatt" class="val">0.0 A</output>): <output id="hud-batt" class="val">0.00 V (0%)</output><br>
+          MAX Δ (Pos/Vel/Thr): <output id="hud-err" class="val">0 / 0 / 0</output>
+        </div>
+        <div class="panel-box">
+          <div class="title">EULER (L: φ/θ±30° · R: ψ±180°) &amp; RPM / THROTTLE</div>
+          <canvas id="hud-euler-canvas" width="302" height="90"></canvas>
+          <canvas id="hud-bars-canvas" width="302" height="108"></canvas>
+        </div>
+      </div>
+      <div id="cockpit-right" class="cockpit-overlay hidden">
+        <div class="panel-box">
+          <div class="title">GAINS [K1, K2, Klag] &amp; STICKS</div>
+          <div id="hud-gains" class="gains-mono">—</div>
+          <canvas id="hud-sticks-canvas" width="184" height="104"></canvas>
+          <label class="inline-chk"><input id="chk-ghost" type="checkbox" checked> Show Ghost</label>
+          <label class="inline-chk">Opacity <input id="rng-ghost-alpha" type="range" min="0.05" max="0.90" step="0.05" value="0.32" style="width:82px;"></label>
+        </div>
+        <div id="focus-hint" class="note">WASD (XY) · Arrows (Climb/Yaw) · Space (Arm) · R (Reset) · K/J/M (Mode)</div>
+      </div>
+      <div id="replay-scrubber" class="replay-bar hidden">
+        <button id="replay-play" class="btn-sec">Pause</button>
+        <input id="replay-seek" type="range" min="0" max="1000" value="0" step="1">
+        <span id="replay-time" class="val">0.00 / 0.00 s</span>
+      </div>
+    </div>
+
+    <!-- Stage 1B Interactive Curves View (Top = 4 Movable Plots, Bottom = 4 Margin Plots) -->
+    <div id="stage1b-panel" class="stage-panel hidden">
+      <div class="legend-strip">
+        <span><b>Operating point:</b> independent-axis linearized hover, nominal pack voltage and modeled controller delay; not a nonlinear mission or multiloop stability guarantee.</span>
+        <span><b>Bode bands:</b> each color shows that stable axis's disk-derived pure-gain or pure-phase margin around its nominal curve; bands are omitted for unstable axes or invalid margins. They are not independent simultaneous guarantees.</span>
+        <span><b>Eigenvalues:</b> hollow circles are the bare airframe (no controller), crosses are the closed loop, dashed violet rays show the configured minimum damping ratio; vertical Bode markers show each axis crossover. Sensitivity lines: solid |S|, dashed |T|.</span>
+      </div>
+      <div class="stage1b-rows">
+        <div class="curves-top-row">
+          <div class="curve-card"><canvas id="gt-rpm-thrust"></canvas></div>
+          <div class="curve-card"><canvas id="gt-rpm-torque"></canvas></div>
+          <div class="curve-card"><canvas id="gt-thr-rpm"></canvas></div>
+          <div class="curve-card"><canvas id="gt-batt-cap"></canvas></div>
+        </div>
+        <div class="margins-bot-row">
+          <div class="curve-card"><canvas id="mb-poles"></canvas></div>
+          <div class="curve-card"><canvas id="mb-bode-mag"></canvas></div>
+          <div class="curve-card"><canvas id="mb-bode-phase"></canvas></div>
+          <div class="curve-card"><canvas id="mb-sens"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stage 2A Command-vs-Actual Grid -->
+    <div id="stage2a-panel" class="stage-panel hidden">
+      <div class="legend-strip">
+        <span><b>Line Style:</b> ━━ Solid = Actual Aircraft State &nbsp;|&nbsp; ┅┅ Dashed = Commanded Reference</span>
+        <span><b>2A:</b> simulated truth. Rotor IDs use configured rotor order; throttles are commands after injected faults. Position errors are actual minus command in NED. RPM and voltage are end-of-step (10 ms after the plotted time); current is interval current.</span>
+      </div>
+      <div class="plots6-grid">
+        <div id="p2a-0" class="uplot-card"></div>
+        <div id="p2a-1" class="uplot-card"></div>
+        <div id="p2a-2" class="uplot-card"></div>
+        <div id="p2a-3" class="uplot-card"></div>
+        <div id="p2a-4" class="uplot-card"></div>
+        <div id="p2a-5" class="uplot-card"></div>
+        <div id="p2a-6" class="uplot-card"></div>
+        <div id="p2a-7" class="uplot-card"></div>
+      </div>
+    </div>
+    <div id="stage4b-panel" class="stage-panel hidden">
+      <div class="legend-strip">
+        <span><b>4B PX4 Confirmation:</b> ━━ Solid = PX4 Recorded/Received State &nbsp;|&nbsp; ┅┅ Dashed = Reference Command</span>
+        <span id="s4b-legend-source">No live PX4 stream or ULog loaded — showing empty plot axes.</span>
+      </div>
+      <div class="plots6-grid" id="s4b-plots6-grid">
+        <div id="p4b-0" class="uplot-card"></div>
+        <div id="p4b-1" class="uplot-card"></div>
+        <div id="p4b-2" class="uplot-card"></div>
+        <div id="p4b-3" class="uplot-card"></div>
+        <div id="p4b-4" class="uplot-card"></div>
+        <div id="p4b-5" class="uplot-card"></div>
+      </div>
+      <details class="spec-section" id="s4b-ulog-explorer">
+        <summary>ULog Topic Explorer (inspect individual topics from an attached .ulg file)</summary>
+        <div class="spec-body">
+          <div id="s4-ulog-groups" class="ulog-topic-list"></div>
+          <div id="s4-ulog-plots" class="ulog-plots"></div>
+        </div>
+      </details>
+    </div>
+  </main>
+</div>
+
+<div id="disconnect-overlay" class="disconnect-overlay hidden">
+  <div class="disconnect-card">
+    <h2>Backend Server Disconnected</h2>
+    <p id="disconnect-msg">The Python backend server exited (Ctrl+C). Simulation &amp; telemetry have stopped.</p>
+    <div class="row">
+      <button id="btn-close-tab" class="btn-pri">Close Window</button>
+      <button id="btn-retry-conn" class="btn-sec">Retry Connection</button>
+    </div>
+  </div>
+</div>
+
+<dialog id="modal-save">
+  <h3 id="modal-title">Project Directory</h3>
+  <input id="modal-path" type="text" placeholder="/path/to/my_drone.ditsproj">
+  <div class="row">
+    <button id="modal-ok" class="btn-pri">Confirm</button>
+    <button id="modal-cancel" class="btn-sec">Cancel</button>
+  </div>
+</dialog>
+<dialog id="modal-ask">
+  <h3 id="ask-title">Path</h3>
+  <input id="ask-input" type="text">
+  <div class="row">
+    <button id="ask-ok" class="btn-pri">OK</button>
+    <button id="ask-cancel" class="btn-sec">Cancel</button>
+  </div>
+</dialog>
+</body>
+</html>

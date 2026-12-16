@@ -1,0 +1,3 @@
+#!/bin/sh
+# DITS pil firmware: PIL controller only (no BMS or motor-output code).
+set DITS_BENCH_DRIVERS 0

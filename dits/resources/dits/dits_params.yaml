@@ -1,0 +1,120 @@
+module_name: dits
+parameters:
+- group: DITS
+  definitions:
+    DITS_ALP_ROLL:
+      description:
+        short: Roll LQ aggressiveness alpha
+        long: CONDUIT LQ interpolation parameter for roll axis (0.0=soft/sluggish, 0.5=nominal, 1.0=crisp/aggressive).
+      type: float
+      default: 0.5
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.05
+    DITS_ALP_PTCH:
+      description:
+        short: Pitch LQ aggressiveness alpha
+        long: CONDUIT LQ interpolation parameter for pitch axis (0.0=soft/sluggish, 0.5=nominal, 1.0=crisp/aggressive).
+      type: float
+      default: 0.5
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.05
+    DITS_ALP_YAW:
+      description:
+        short: Yaw LQ aggressiveness alpha
+        long: CONDUIT LQ interpolation parameter for yaw axis (0.0=soft/sluggish, 0.5=nominal, 1.0=crisp/aggressive).
+      type: float
+      default: 0.5
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.05
+    DITS_ALP_ALT:
+      description:
+        short: Altitude LQ aggressiveness alpha
+        long: CONDUIT LQ interpolation parameter for vertical/altitude axis (0.0=soft/sluggish, 0.5=nominal, 1.0=crisp/aggressive).
+      type: float
+      default: 0.5
+      min: 0.0
+      max: 1.0
+      decimal: 2
+      increment: 0.05
+    DITS_XY_MAX:
+      description:
+        short: Max horizontal speed
+        long: Maximum horizontal cruise velocity magnitude in manual modes.
+      type: float
+      default: 3.0
+      min: 0.5
+      max: 5.0
+      unit: m/s
+      decimal: 2
+      increment: 0.25
+    DITS_CLIMB_MAX:
+      description:
+        short: Max climb/descent speed
+        long: Maximum vertical velocity in manual climb and descent commands.
+      type: float
+      default: 1.409521
+      min: 0.1
+      max: 2.0
+      unit: m/s
+      decimal: 2
+      increment: 0.05
+    DITS_YAW_MAX:
+      description:
+        short: Max yaw rate
+        long: Maximum yaw rate used by pilot commands and yaw error saturation.
+      type: float
+      default: 31.8018
+      min: 5.0
+      max: 45.0
+      unit: deg/s
+      decimal: 1
+      increment: 1.0
+    DITS_TILT_MAX:
+      description:
+        short: Max tilt angle
+        long: Hard safety tilt angle ceiling imposed on outer-loop roll/pitch commands.
+      type: float
+      default: 25.0
+      min: 5.0
+      max: 30.0
+      unit: deg
+      decimal: 1
+      increment: 1.0
+    DITS_AUTOLAND_V:
+      description:
+        short: Low-battery auto-land pack voltage
+        long: Pack voltage threshold triggering IMU-only hover-leveling auto-land (3.0 V/cell x 12S = 36.0 V; 0 disables).
+      type: float
+      default: 36.0
+      min: 0.0
+      max: 48.0
+      unit: V
+      decimal: 1
+      increment: 0.5
+    DITS_BMS_SRC:
+      description:
+        short: Low-battery trigger voltage source
+        long: Battery voltage source checked for DITS_AUTOLAND_V (0=simulated PIL packet voltage, 1=optional live Ennoid BMS on TELEM1 when connected, 2=PX4 power module battery_status such as Holybro PM02/PM07).
+      type: int32
+      default: 0
+      min: 0
+      max: 2
+      values:
+        0: Simulated PIL Packet
+        1: Live Ennoid BMS (TELEM1)
+        2: PX4 Power Module (battery_status)
+    DITS_PROF_SRC:
+      description:
+        short: Option-B runtime profile source
+        long: Controller physical/allocator profile source (0=Compiled built-in DITS octocopter, 1=Checksummed microSD profile /fs/microsd/ae352/profile.bin).
+      type: int32
+      default: 0
+      values:
+        0: Compiled Built-in Default
+        1: MicroSD AE352P01 Profile

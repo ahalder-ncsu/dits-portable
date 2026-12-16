@@ -1,0 +1,439 @@
+{
+  "schema_version": 1,
+  "dt_s": 0.01,
+  "command_order": [
+    "x_m",
+    "y_m",
+    "z_m",
+    "vx_m_s",
+    "vy_m_s",
+    "yaw_rad"
+  ],
+  "airborne_z_m": -10,
+  "missions": [
+    {
+      "id": "T00",
+      "name": "Steady airborne hover",
+      "ticks": 500,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ]
+    },
+    {
+      "id": "T01",
+      "name": "One metre climb and return",
+      "ticks": 1300,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            0,
+            0,
+            -11,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          700,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ]
+    },
+    {
+      "id": "T02",
+      "name": "Three metre north position step and return",
+      "ticks": 3100,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            3,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          1600,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ]
+    },
+    {
+      "id": "T03",
+      "name": "Three metre east position step and return",
+      "ticks": 3100,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            0,
+            3,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          1600,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ]
+    },
+    {
+      "id": "T04",
+      "name": "Ninety degree yaw step and return",
+      "ticks": 1300,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            1.5707963267948966
+          ],
+          true
+        ],
+        [
+          700,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ]
+    },
+    {
+      "id": "T05",
+      "name": "Forward velocity and braking",
+      "ticks": 1000,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            0,
+            0,
+            -10,
+            3,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          400,
+          [
+            9,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ],
+      "ramp": {
+        "start_tick": 100,
+        "end_tick": 400,
+        "position_index": 0,
+        "velocity_m_s": 3
+      }
+    },
+    {
+      "id": "T06",
+      "name": "Original waypoints",
+      "ticks": 1200,
+      "profile": "source_waypoints",
+      "initial": "source"
+    },
+    {
+      "id": "T07",
+      "name": "Battery voltage sensitivity and cutoff",
+      "ticks": 500,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ],
+      "variants": [
+        {
+          "id": "nominal"
+        },
+        {
+          "id": "lower_voltage",
+          "initial_dod": 0.6
+        },
+        {
+          "id": "cutoff",
+          "initial_dod": 0.99
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "name": "Controller saturation and actuator limits",
+      "ticks": 500,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            50,
+            -50,
+            -50,
+            0,
+            0,
+            3.141592653589793
+          ],
+          true
+        ],
+        [
+          200,
+          [
+            0,
+            0,
+            -2,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          300,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ]
+    },
+    {
+      "id": "T09",
+      "name": "Initial-state and sensor parameter perturbations",
+      "ticks": 500,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ],
+      "variants": [
+        {
+          "id": "nominal"
+        },
+        {
+          "id": "seeded",
+          "seed": 35209,
+          "state_sigma": [
+            0.15,
+            0.15,
+            0.08,
+            0.03,
+            0.03,
+            0.05,
+            0.1,
+            0.1,
+            0.05,
+            0.02,
+            0.02,
+            0.02
+          ],
+          "voltage_bias_sigma_v": 0.2
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "name": "Disarm, coast and rearm",
+      "ticks": 300,
+      "segments": [
+        [
+          0,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ],
+        [
+          100,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          false
+        ],
+        [
+          125,
+          [
+            0,
+            0,
+            -10,
+            0,
+            0,
+            0
+          ],
+          true
+        ]
+      ],
+      "controller_probes": [
+        "explicit_reset",
+        "invalid_input"
+      ]
+    }
+  ]
+}

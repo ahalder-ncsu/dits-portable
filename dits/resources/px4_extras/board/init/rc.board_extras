@@ -1,0 +1,123 @@
+#!/bin/sh
+#
+# DITS digital twin research image: safety and driver overrides for FMUv6X.
+# Shared by the pil, pilmotors and default labels. rc.dits_pil / rc.dits_pilmotors
+# (rc.additional_init) set DITS_BENCH_DRIVERS to say whether the optional TELEM1
+# Ennoid BMS driver is part of the running image.
+#------------------------------------------------------------------------------
+
+# Never arm from stick gestures; arming stays a deliberate QGroundControl action.
+if ! param compare -s MAN_ARM_GESTURE 0
+then
+	param set MAN_ARM_GESTURE 0
+fi
+
+# Keep TELEM2 (/dev/ttyS4) dedicated to DITS PIL instead of MAVLink.
+if param compare -s MAV_1_CONFIG 102
+then
+	param set MAV_1_CONFIG 0
+fi
+mavlink stop -d /dev/ttyS4
+
+# The PIL controller replaces PX4's multicopter control chain on every label.
+mc_pos_control stop
+mc_att_control stop
+mc_rate_control stop
+control_allocator stop
+
+if [ "$DITS_BENCH_DRIVERS" = "1" ]
+then
+	# TELEM1 is optionally used for the Ennoid BMS; leave battery_status and BAT1_SOURCE
+	# untouched so a Holybro power module works concurrently when connected.
+	if param compare -s MAV_0_CONFIG 101
+	then
+		param set MAV_0_CONFIG 0
+	fi
+
+	mavlink stop -d /dev/ttyS6
+	ennoid_bms start
+fi
+
+if [ "$DITS_PILMOTORS_ARM_BYPASS" = "1" ]
+then
+	# Keep commander armable on the tied-down bench without pre-arm/USB/battery/safety/auto-disarm blocks.
+	if ! param compare -s CBRK_USB_CHK 197848
+	then
+		param set CBRK_USB_CHK 197848
+	fi
+	if ! param compare -s CBRK_SUPPLY_CHK 894281
+	then
+		param set CBRK_SUPPLY_CHK 894281
+	fi
+	if ! param compare -s CBRK_IO_SAFETY 22027
+	then
+		param set CBRK_IO_SAFETY 22027
+	fi
+	if ! param compare -s CBRK_FLIGHTTERM 121212
+	then
+		param set CBRK_FLIGHTTERM 121212
+	fi
+	if ! param compare -s COM_DISARM_PRFLT -1
+	then
+		param set COM_DISARM_PRFLT -1
+	fi
+	if ! param compare -s COM_DISARM_LAND -1
+	then
+		param set COM_DISARM_LAND -1
+	fi
+	if ! param compare -s COM_SPOOLUP_TIME 0
+	then
+		param set COM_SPOOLUP_TIME 0
+	fi
+	if ! param compare -s COM_ARM_HFLT_CHK 0
+	then
+		param set COM_ARM_HFLT_CHK 0
+	fi
+	if ! param compare -s COM_ARM_BAT_MIN -1
+	then
+		param set COM_ARM_BAT_MIN -1
+	fi
+	if ! param compare -s COM_ARM_CHK_ESCS 0
+	then
+		param set COM_ARM_CHK_ESCS 0
+	fi
+	if ! param compare -s COM_ARM_MAG_STR 0
+	then
+		param set COM_ARM_MAG_STR 0
+	fi
+	if ! param compare -s COM_ARM_IMU_ACC 1.0
+	then
+		param set COM_ARM_IMU_ACC 1.0
+	fi
+	if ! param compare -s COM_ARM_IMU_GYR 0.3
+	then
+		param set COM_ARM_IMU_GYR 0.3
+	fi
+	if ! param compare -s COM_ARM_WO_GPS 1
+	then
+		param set COM_ARM_WO_GPS 1
+	fi
+	if ! param compare -s COM_LOW_BAT_ACT 0
+	then
+		param set COM_LOW_BAT_ACT 0
+	fi
+	if ! param compare -s NAV_DLL_ACT 0
+	then
+		param set NAV_DLL_ACT 0
+	fi
+	if ! param compare -s FD_FAIL_R 0
+	then
+		param set FD_FAIL_R 0
+	fi
+	if ! param compare -s FD_FAIL_P 0
+	then
+		param set FD_FAIL_P 0
+	fi
+	if ! param compare -s COM_FLTMODE_BOOT 0
+	then
+		param set COM_FLTMODE_BOOT 0
+	fi
+fi
+
+# Start dits at boot so all DITS_* parameters are active/visible in QGC immediately.
+dits start

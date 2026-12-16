@@ -1,0 +1,12 @@
+menuconfig MODULES_DITS
+	bool "DITS digital twin research controller"
+	default n
+
+config DITS_MOTOR_OUTPUT
+	bool "DITS opt-in motor output (actuator_motors) from the PIL controller"
+	default n
+	depends on MODULES_DITS
+	---help---
+		Publishes the PIL controller throttles to actuator_motors only while DITS_OUT_EN=1,
+		commander is ARMED, no lockdown/kill/termination is active and the host replies are fresh.
+		Leave disabled for the pil firmware.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-mode="@@SOURCE@@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AE352 Python / C++ Live Cockpit</title>
+@@PILOT_STYLE@@
+<link rel="stylesheet" href="/compare.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script defer src="/compare.js"></script>
+</head>
+<body>
+<main>
+  <div id="canvas-container" tabindex="0" aria-label="3D view and keyboard flight input">
+    <div id="loading-overlay">
+      <div class="spinner"></div>
+      <div id="loading-text" role="status">Connecting to local comparison simulator…</div>
+    </div>
+    <div id="focus-banner">Click inside 3D view for Keyboard, or press A/Move Stick on Xbox Controller</div>
+    <span id="overlap" hidden>Ghost overlaps primary</span>
+  </div>
+  <section class="panel-stack" id="left-panel" aria-label="Python ghost telemetry">
+    <div class="panel-box" id="ghost-panel"></div>
+    <div class="panel-box" id="comparison">
+      <div class="title">PYTHON / C++ COMPARISON (100 Hz · MAX SINCE RESET)</div>
+      <div>Tick <output id="tick" class="val">0</output></div>
+      <div>Max pos separation <output id="separation" class="val">0 m</output></div>
+      <div>Max vel separation <output id="vel-separation" class="val">0 m/s</output></div>
+      <div>Max |ΔV_in| / |ΔVz| <output id="vel-axes-error" class="val">0 / 0 m/s</output></div>
+      <div>Tuning (α R/P/Y/A) <output id="tuning-summary" class="val">0.50/0.50/0.50/0.50 · 25°</output></div>
+      <div>Max |Δ throttle| <output id="peak" class="val">0</output><output id="error" hidden>0</output></div>
+      <details>
+        <summary>Max Δ by rotor</summary>
+        <output id="rotor-delta"></output>
+        <p>Maximum errors reached since last Reset. Position and velocity separations compare the two independent plants; throttle Δ compares same-state outputs.</p>
+      </details>
+    </div>
+@@PILOT_STICKS_HTML@@
+  </section>
+  <section class="panel-stack" id="right-panel" aria-label="C++ primary telemetry">
+    <div class="panel-box" id="primary-panel"></div>
+    <details class="panel-box" id="compare-help">
+      <summary>Pilot commands <span id="hud-pad-status">Gamepad: None</span></summary>
+@@PILOT_HELP@@
+      <span class="key">K</span> Keyboard &nbsp; <span class="key">J</span> Xbox &nbsp; <span class="key">M</span> Mission
+    </details>
+  </section>
+  <div id="flight-actions" class="panel-box">
+    <label>Mode <select id="source" disabled>
+      <option value="KEYBOARD">Keyboard</option>
+      <option value="JOYSTICK">Xbox</option>
+      <option value="RC" hidden>FrSky RC (Pixhawk)</option>
+      <option value="MISSION">Mission</option>
+    </select></label>
+    <label id="mission-label" hidden>Mission <select id="mission">@@MISSIONS@@</select></label>
+    <button id="arm" disabled>Arm simulation</button>
+    <button id="pause" disabled>Run</button>
+    <button id="step" disabled>Single step</button>
+    <button id="reset" disabled>Reset</button>
+    <label><input id="ghost-visible" type="checkbox" checked> Show ghost</label>
+    <output id="flight-status" aria-live="polite"></output>
+  </div>
+</main>
+<template id="dashboard">
+  <h2 class="title"></h2>
+  <dl class="flight-values">
+    <div><dt>Pos NED (m)</dt><dd class="val" data-field="position">—</dd></div>
+    <div><dt>Roll / Pitch / Yaw (°)</dt><dd class="val" data-field="attitude">—</dd></div>
+    <div><dt>V_inplane (m/s)</dt><dd class="val" data-field="vin">—</dd></div>
+    <div><dt>Vz NED (m/s)</dt><dd class="val" data-field="vvert">—</dd></div>
+    <div><dt>Battery (V)</dt><dd class="val" data-field="voltage">—</dd></div>
+    <div><dt>Effective arm</dt><dd class="val" data-field="armed">—</dd></div>
+  </dl>
+  <h3 class="title">THROTTLE COMMANDS [0–1]</h3>
+  <ol class="rotors"></ol>
+</template>
+<script type="application/json" id="params">@@PARAMS@@</script>
+</body>
+</html>

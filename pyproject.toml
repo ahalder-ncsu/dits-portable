@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dits"
+version = "0.2.0"
+description = "DITS: cross-platform Digital Twin Simulator for multirotor UAVs"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    # PX4 v1.18.0's bundled DroneCAN DSDL compiler imports pkg_resources,
+    # which was removed from newer setuptools releases.
+    "setuptools>=61,<81",
+    "websockets>=14,<17",
+    "pyserial>=3.5",
+    "pymavlink>=2.4",
+    "pyulog>=1.2",
+    "pywebview>=5.0",
+    # PX4-Autopilot v1.18.0 build dependencies (installed into the DITS venv)
+    "kconfiglib",
+    "empy>=3.3,<4",
+    "pyros-genmsg",
+    "jinja2>=2.8",
+    "jsonschema",
+    "pyyaml",
+    "packaging",
+    "future",
+    "toml>=0.9",
+    "nunavut>=1.1.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+package = ["pyinstaller>=6.0"]
+
+[project.scripts]
+dits = "dits.__main__:main"
+
+[tool.setuptools]
+packages = [
+    "dits",
+    "dits.workspace",
+    "dits.engine",
+    "dits.hardware",
+    "ae352",
+    "ae352.interfaces",
+]
+
+[tool.setuptools.package-data]
+dits = ["ui/*", "ui/vendor/*", "resources/*", "resources/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

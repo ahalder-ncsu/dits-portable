@@ -1,0 +1,5 @@
+menuconfig DRIVERS_ENNOID_BMS
+	bool "ennoid_bms"
+	default n
+	---help---
+		Enable support for Ennoid BMS serial telemetry on TELEM1 (/dev/ttyS6)
